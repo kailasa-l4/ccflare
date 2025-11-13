@@ -12,3 +12,13 @@ export { analyzeIndexUsage } from "./performance-indexes";
 
 // Re-export repository types
 export type { StatsRepository } from "./repositories/stats.repository";
+export type {
+        CreateUserInput,
+        UpdateUserInput,
+        UserRepository,
+} from "./repositories/user.repository";
+export type { CreateSessionInput, UserSessionRepository } from "./repositories/user-session.repository";
+export type {
+        CreateApiTokenInput,
+        UserApiTokenRepository,
+} from "./repositories/user-api-token.repository";

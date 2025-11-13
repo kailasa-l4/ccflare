@@ -7,3 +7,4 @@ export * from "./errors";
 export * from "./headers";
 // Export response utilities
 export * from "./responses";
+export * from "./auth";

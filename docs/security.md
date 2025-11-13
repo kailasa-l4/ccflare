@@ -8,7 +8,7 @@ This document outlines the security considerations, practices, and recommendatio
 
 **IMPORTANT**: ccflare is designed for local development and trusted environments. The current implementation has several security limitations:
 
-1. **No Authentication**: All API endpoints and the dashboard are publicly accessible
+1. **Configure Authentication**: Built-in user management is available, but until an administrator account is created every endpoint remains publicly accessible
 2. **Network Exposure**: Server binds to all interfaces (0.0.0.0) by default
 3. **Plaintext Token Storage**: OAuth tokens are stored unencrypted in SQLite
 4. **No HTTPS**: Communication is over HTTP without TLS encryption
@@ -404,57 +404,34 @@ bun cli cleanup --type requests --force
 ## Access Control
 
 ### Current State
-- **No authentication required**: All endpoints are publicly accessible when network-reachable
-- **Dashboard**: Accessible without authentication at `/dashboard`
-- **API endpoints**: All `/api/*` endpoints are unprotected
-- **No CORS headers**: The server does not set any CORS headers, effectively allowing requests from any origin
-- **No rate limiting**: Individual clients can make unlimited requests to API endpoints
-- **Proxy endpoint**: The `/v1/*` proxy endpoint has no authentication (relies on OAuth tokens for upstream authentication)
+- **Local user authentication**: Built-in `users`, `user_sessions`, and `user_api_tokens` tables provide role-based access control. Until an administrator account is created, the API and dashboard remain open for bootstrap access.
+- **Session management**: Authenticated browser sessions are persisted in the `user_sessions` table and renewed automatically when less than 24 hours remain.
+- **Password policy**: New accounts and resets must use passwords of at least 12 characters with uppercase, lowercase, numeric, and symbol characters. Password hashes are stored with bcrypt.
+- **Dashboard & API protection**: Once a user signs in, dashboard routes and `/api/*` endpoints enforce the authenticated session (or a bearer API token) before executing handlers.
+- **API tokens**: Optional hashed bearer tokens can be issued per user for programmatic access without cookies.
+- **No CORS headers**: The server does not set any CORS headers, effectively allowing requests from any origin.
+- **No global rate limiting**: Individual clients can still make unlimited requests to API endpoints; per-user rate-limit metadata is stored but not enforced by default.
+
+### User Authentication Defaults
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Session TTL | 7 days | Sliding renewal when <24h remains; cookie name `ccflare_session` |
+| Password policy | Min 12 chars, mixed character classes | Enforced during user creation/reset |
+| Token hashing | bcrypt for passwords, SHA-256 fingerprints for session/api tokens | Tokens are stored as hashes only |
 
 ### Security Implications
-1. **Data Exposure**: Anyone with network access can view account information, request logs, and analytics
-2. **Configuration Changes**: Unprotected configuration endpoints allow unauthorized strategy changes
-3. **Account Management**: Account addition/removal endpoints are exposed
-4. **Resource Exhaustion**: No rate limiting can lead to DoS vulnerabilities
+1. **Bootstrap Window**: Until an administrator user is created, all endpoints remain publicly accessible. Create an admin account immediately after deployment.
+2. **Role Management**: Only users with the `admin` role can manage accounts or other users. Ensure at least two admins exist to avoid lockout.
+3. **Programmatic Access**: API tokens act as bearer credentials—store them securely client-side and rotate regularly.
+4. **Resource Exhaustion**: No global rate limiting can lead to DoS vulnerabilities.
 
-### Recommended Authentication Implementation
+### Authentication Guidance
 
-#### 1. API Key Authentication
-```typescript
-// Proposed middleware
-async function authenticateRequest(req: Request): Promise<boolean> {
-    const apiKey = req.headers.get('X-API-Key');
-    if (!apiKey) return false;
-    
-    const hashedKey = await crypto.subtle.digest(
-        'SHA-256', 
-        new TextEncoder().encode(apiKey)
-    );
-    
-    return timingSafeEqual(hashedKey, storedHashedKey);
-}
-```
-
-#### 2. Dashboard Authentication
-- Implement session-based authentication
-- Add rate limiting on login attempts
-- Consider OAuth integration for SSO
-
-#### 3. Role-Based Access Control
-```typescript
-enum Permission {
-    VIEW_DASHBOARD = 'dashboard.view',
-    MANAGE_ACCOUNTS = 'accounts.manage',
-    VIEW_LOGS = 'logs.view',
-    MAKE_REQUESTS = 'api.request'
-}
-
-interface User {
-    id: string;
-    username: string;
-    permissions: Permission[];
-}
-```
+- Create an administrator account via `POST /api/users` as part of deployment automation.
+- Use the same endpoint to provision read-only roles (`viewer`) for dashboards that should not modify configuration.
+- Use `POST /api/users/login` to obtain a session cookie or issue API tokens for automation.
+- Monitor the `user_sessions` table (or use the new repository helpers) to audit active sessions and revoke them if a device is lost.
 
 ## Security Best Practices
 

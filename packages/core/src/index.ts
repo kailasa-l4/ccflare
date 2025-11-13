@@ -38,8 +38,21 @@ export {
 export * from "./request-events";
 export * from "./strategy";
 export {
-	patterns,
-	sanitizers,
-	validateNumber,
-	validateString,
+        patterns,
+        sanitizers,
+        validateNumber,
+        validateString,
 } from "./validation";
+export {
+        DEFAULT_PASSWORD_POLICY,
+        generateToken,
+        hashPassword,
+        hashToken,
+        SESSION_RENEW_THRESHOLD_MS,
+        SESSION_TTL_MS,
+        timingSafeTokenCompare,
+        validatePasswordAgainstPolicy,
+        verifyPassword,
+        type PasswordHashOptions,
+        type PasswordPolicy,
+} from "./security";
