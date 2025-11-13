@@ -21,14 +21,17 @@ export interface StartMessage {
 	isStream: boolean;
 
 	// Provider info for rate limit parsing
-	providerName: string;
+        providerName: string;
 
-	// Agent info
-	agentUsed: string | null;
+        // Agent info
+        agentUsed: string | null;
 
-	// Retry info
-	retryAttempt: number;
-	failoverAttempts: number;
+        // Retry info
+        retryAttempt: number;
+        failoverAttempts: number;
+
+        // User info
+        userId: string | null;
 }
 
 export interface ChunkMessage {

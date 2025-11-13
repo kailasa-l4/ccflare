@@ -1,17 +1,23 @@
 import { requestEvents, ServiceUnavailableError } from "@ccflare/core";
 import { Logger } from "@ccflare/logger";
 import {
-	createRequestMetadata,
-	ERROR_MESSAGES,
-	interceptAndModifyRequest,
-	type ProxyContext,
-	prepareRequestBody,
-	proxyUnauthenticated,
-	proxyWithAccount,
-	selectAccountsForRequest,
-	TIMING,
-	validateProviderPath,
+        createRequestMetadata,
+        ERROR_MESSAGES,
+        interceptAndModifyRequest,
+        type ProxyContext,
+        prepareRequestBody,
+        proxyUnauthenticated,
+        proxyWithAccount,
+        selectAccountsForRequest,
+        TIMING,
+        validateProviderPath,
 } from "./handlers";
+import {
+        createJsonResponse,
+        ensureAllowedModel,
+        ensureRateLimit,
+        ensureUserEnabled,
+} from "./handlers/user-validation";
 import type { ControlMessage, OutgoingWorkerMessage } from "./worker-messages";
 
 export type { ProxyContext } from "./handlers";
@@ -94,21 +100,57 @@ export function terminateUsageWorker(): void {
  * @throws {ProviderError} If unauthenticated proxy fails
  */
 export async function handleProxy(
-	req: Request,
-	url: URL,
-	ctx: ProxyContext,
+        req: Request,
+        url: URL,
+        ctx: ProxyContext,
 ): Promise<Response> {
-	// 1. Validate provider can handle path
-	validateProviderPath(ctx.provider, url.pathname);
+        const unauthorized = () =>
+                createJsonResponse(401, {
+                        error: "Unauthorized",
+                        message: "Invalid API key",
+                });
 
-	// 2. Prepare request body
-	const { buffer: requestBodyBuffer } = await prepareRequestBody(req);
+        const auth = ctx.auth;
+        if (!auth?.userId) {
+                return unauthorized();
+        }
 
-	// 3. Intercept and modify request for agent model preferences
-	const { modifiedBody, agentUsed, originalModel, appliedModel } =
-		await interceptAndModifyRequest(requestBodyBuffer, ctx.dbOps);
+        const user = ctx.dbOps.getUserById(auth.userId);
+        if (!user) {
+                return unauthorized();
+        }
 
-	// Use modified body if available
+        ctx.currentUser = user;
+
+        const disabledResponse = ensureUserEnabled(user);
+        if (disabledResponse) {
+                return disabledResponse;
+        }
+
+        // 1. Validate provider can handle path
+        validateProviderPath(ctx.provider, url.pathname);
+
+        // 2. Enforce per-user rate limits before heavy processing
+        const rateLimitResult = ctx.dbOps.consumeUserRateLimit(user.id, Date.now());
+        const rateLimitResponse = ensureRateLimit(rateLimitResult);
+        if (rateLimitResponse) {
+                return rateLimitResponse;
+        }
+
+        // Prepare request body for downstream processing
+        const { buffer: requestBodyBuffer } = await prepareRequestBody(req);
+
+        // Extract requested model prior to interception for policy enforcement
+        const modelResponse = ensureAllowedModel(user, requestBodyBuffer);
+        if (modelResponse) {
+                return modelResponse;
+        }
+
+        // 3. Intercept and modify request for agent model preferences
+        const { modifiedBody, agentUsed, originalModel, appliedModel } =
+                await interceptAndModifyRequest(requestBodyBuffer, ctx.dbOps);
+
+        // Use modified body if available
 	const finalBodyBuffer = modifiedBody || requestBodyBuffer;
 	const finalCreateBodyStream = () => {
 		if (!finalBodyBuffer) return undefined;
@@ -119,14 +161,15 @@ export async function handleProxy(
 		log.info(
 			`Agent ${agentUsed} detected, model changed from ${originalModel} to ${appliedModel}`,
 		);
-	}
+        }
 
-	// 4. Create request metadata with agent info
-	const requestMeta = createRequestMetadata(req, url);
-	requestMeta.agentUsed = agentUsed;
+        // 4. Create request metadata with agent info
+        const requestMeta = createRequestMetadata(req, url);
+        requestMeta.agentUsed = agentUsed;
+        requestMeta.userId = user.id;
 
-	// 5. Select accounts
-	const accounts = selectAccountsForRequest(requestMeta, ctx);
+        // 5. Select accounts
+        const accounts = selectAccountsForRequest(requestMeta, ctx);
 
 	// 6. Handle no accounts case
 	if (accounts.length === 0) {

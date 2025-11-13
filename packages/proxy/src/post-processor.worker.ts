@@ -21,26 +21,27 @@ import type {
 } from "./worker-messages";
 
 interface RequestState {
-	startMessage: StartMessage;
-	buffer: string;
-	chunks: Uint8Array[];
-	usage: {
-		model?: string;
-		inputTokens?: number;
-		cacheReadInputTokens?: number;
-		cacheCreationInputTokens?: number;
-		outputTokens?: number;
-		outputTokensComputed?: number;
-		totalTokens?: number;
-		costUsd?: number;
-		tokensPerSecond?: number;
-	};
-	lastActivity: number;
-	agentUsed?: string;
-	firstTokenTimestamp?: number;
-	lastTokenTimestamp?: number;
-	providerFinalOutputTokens?: number;
-	shouldSkipLogging?: boolean;
+        startMessage: StartMessage;
+        buffer: string;
+        chunks: Uint8Array[];
+        usage: {
+                model?: string;
+                inputTokens?: number;
+                cacheReadInputTokens?: number;
+                cacheCreationInputTokens?: number;
+                outputTokens?: number;
+                outputTokensComputed?: number;
+                totalTokens?: number;
+                costUsd?: number;
+                tokensPerSecond?: number;
+        };
+        lastActivity: number;
+        agentUsed?: string;
+        firstTokenTimestamp?: number;
+        lastTokenTimestamp?: number;
+        providerFinalOutputTokens?: number;
+        shouldSkipLogging?: boolean;
+        userId?: string | null;
 }
 
 const log = new Logger("PostProcessor");
@@ -277,10 +278,12 @@ async function handleStart(msg: StartMessage): Promise<void> {
 	};
 
 	// Use agent from message if provided
-	if (msg.agentUsed) {
-		state.agentUsed = msg.agentUsed;
-		log.debug(`Agent '${msg.agentUsed}' used for request ${msg.requestId}`);
-	}
+        if (msg.agentUsed) {
+                state.agentUsed = msg.agentUsed;
+                log.debug(`Agent '${msg.agentUsed}' used for request ${msg.requestId}`);
+        }
+
+        state.userId = msg.userId;
 
 	requests.set(msg.requestId, state);
 
@@ -395,11 +398,11 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 	}
 
 	// Update request with final data
-	asyncWriter.enqueue(() =>
-		dbOps.saveRequest(
-			startMessage.requestId,
-			startMessage.method,
-			startMessage.path,
+        asyncWriter.enqueue(() =>
+                dbOps.saveRequest(
+                        startMessage.requestId,
+                        startMessage.method,
+                        startMessage.path,
 			startMessage.accountId,
 			startMessage.responseStatus,
 			msg.success,
@@ -424,9 +427,32 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 						tokensPerSecond: state.usage.tokensPerSecond,
 					}
 				: undefined,
-			state.agentUsed,
-		),
-	);
+                        state.agentUsed,
+                ),
+        );
+
+        if (state.userId) {
+                const promptTokens =
+                        (state.usage.inputTokens || 0) +
+                        (state.usage.cacheReadInputTokens || 0) +
+                        (state.usage.cacheCreationInputTokens || 0);
+                const completionTokens = state.usage.outputTokens || 0;
+                const totalTokens =
+                        state.usage.totalTokens || promptTokens + completionTokens;
+                const usageTimestamp = Date.now();
+                const userId = state.userId;
+                const model = state.usage.model;
+                asyncWriter.enqueue(() =>
+                        dbOps.recordUserUsage(userId, {
+                                success: msg.success,
+                                promptTokens,
+                                completionTokens,
+                                totalTokens,
+                                timestamp: usageTimestamp,
+                                model,
+                        }),
+                );
+        }
 
 	// Save payload
 	let responseBody: string | null = null;
@@ -452,14 +478,15 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 			headers: startMessage.responseHeaders,
 			body: responseBody,
 		},
-		meta: {
-			accountId: startMessage.accountId || NO_ACCOUNT_ID,
-			timestamp: startMessage.timestamp,
-			success: msg.success,
-			isStream: startMessage.isStream,
-			retry: startMessage.retryAttempt,
-		},
-	};
+                meta: {
+                        accountId: startMessage.accountId || NO_ACCOUNT_ID,
+                        timestamp: startMessage.timestamp,
+                        success: msg.success,
+                        isStream: startMessage.isStream,
+                        retry: startMessage.retryAttempt,
+                        userId: state.userId || null,
+                },
+        };
 
 	asyncWriter.enqueue(() =>
 		dbOps.saveRequestPayload(startMessage.requestId, payload),
@@ -481,22 +508,23 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 		path: startMessage.path,
 		accountUsed: startMessage.accountId,
 		statusCode: startMessage.responseStatus,
-		success: msg.success,
-		errorMessage: msg.error || null,
-		responseTimeMs: responseTime,
-		failoverAttempts: startMessage.failoverAttempts,
-		model: state.usage.model,
-		promptTokens: state.usage.inputTokens,
-		completionTokens: state.usage.outputTokens,
-		totalTokens: state.usage.totalTokens,
-		inputTokens: state.usage.inputTokens,
-		cacheReadInputTokens: state.usage.cacheReadInputTokens,
-		cacheCreationInputTokens: state.usage.cacheCreationInputTokens,
-		outputTokens: state.usage.outputTokens,
-		costUsd: state.usage.costUsd,
-		agentUsed: state.agentUsed,
-		tokensPerSecond: state.usage.tokensPerSecond,
-	};
+                success: msg.success,
+                errorMessage: msg.error || null,
+                responseTimeMs: responseTime,
+                failoverAttempts: startMessage.failoverAttempts,
+                model: state.usage.model,
+                promptTokens: state.usage.inputTokens,
+                completionTokens: state.usage.outputTokens,
+                totalTokens: state.usage.totalTokens,
+                inputTokens: state.usage.inputTokens,
+                cacheReadInputTokens: state.usage.cacheReadInputTokens,
+                cacheCreationInputTokens: state.usage.cacheCreationInputTokens,
+                outputTokens: state.usage.outputTokens,
+                costUsd: state.usage.costUsd,
+                agentUsed: state.agentUsed,
+                tokensPerSecond: state.usage.tokensPerSecond,
+                userId: state.userId || null,
+        };
 
 	self.postMessage({
 		type: "summary",
@@ -516,16 +544,17 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 			body: responseBody,
 		},
 		error: msg.error,
-		meta: {
-			accountId: startMessage.accountId || NO_ACCOUNT_ID,
-			timestamp: startMessage.timestamp,
-			success: msg.success,
-			retry: startMessage.retryAttempt,
-			path: startMessage.path,
-			method: startMessage.method,
-			agentUsed: state.agentUsed,
-		},
-	};
+                meta: {
+                        accountId: startMessage.accountId || NO_ACCOUNT_ID,
+                        timestamp: startMessage.timestamp,
+                        success: msg.success,
+                        retry: startMessage.retryAttempt,
+                        path: startMessage.path,
+                        method: startMessage.method,
+                        agentUsed: state.agentUsed,
+                        userId: state.userId || null,
+                },
+        };
 
 	self.postMessage({
 		type: "payload",

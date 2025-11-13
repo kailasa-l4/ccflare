@@ -50,9 +50,9 @@ function resolveDashboardAsset(assetPath: string): string | null {
 
 // Helper function to serve dashboard files with proper headers
 function serveDashboardFile(
-	assetPath: string,
-	contentType?: string,
-	cacheControl?: string,
+        assetPath: string,
+        contentType?: string,
+        cacheControl?: string,
 ): Response {
 	const fullPath = resolveDashboardAsset(assetPath);
 	if (!fullPath) {
@@ -75,6 +75,33 @@ function serveDashboardFile(
 			"Cache-Control": cacheControl || CACHE.CACHE_CONTROL_NO_CACHE,
 		},
 	});
+}
+
+function extractApiKey(req: Request): string | null {
+        const headerKey = req.headers.get("x-ccflare-api-key");
+        if (headerKey && headerKey.trim().length > 0) {
+                return headerKey.trim();
+        }
+
+        const authorization = req.headers.get("authorization");
+        if (authorization && authorization.startsWith("Bearer ")) {
+                const token = authorization.slice("Bearer ".length).trim();
+                if (token.length > 0) {
+                        return token;
+                }
+        }
+
+        return null;
+}
+
+function unauthorizedResponse(): Response {
+        return new Response(
+                JSON.stringify({ error: "Unauthorized", message: "Missing or invalid API key" }),
+                {
+                        status: HTTP_STATUS.UNAUTHORIZED,
+                        headers: { "content-type": "application/json" },
+                },
+        );
 }
 
 // Module-level server instance
@@ -248,10 +275,26 @@ export default function startServer(options?: {
 				}
 			}
 
-			// All other paths go to proxy
-			return handleProxy(req, url, proxyContext);
-		},
-	});
+                        // All other paths go to proxy
+                        const apiKey = extractApiKey(req);
+                        if (!apiKey) {
+                                return unauthorizedResponse();
+                        }
+
+                        const authContext = dbOps.getAuthContextForApiKey(apiKey);
+                        if (!authContext) {
+                                return unauthorizedResponse();
+                        }
+
+                        const requestContext: ProxyContext = {
+                                ...proxyContext,
+                                auth: authContext,
+                                currentUser: null,
+                        };
+
+                        return handleProxy(req, url, requestContext);
+                },
+        });
 
 	// Log server startup
 	console.log(`

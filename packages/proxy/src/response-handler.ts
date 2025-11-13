@@ -22,17 +22,18 @@ function isExpectedResponse(path: string, response: Response): boolean {
 }
 
 export interface ResponseHandlerOptions {
-	requestId: string;
-	method: string;
-	path: string;
-	account: Account | null;
-	requestHeaders: Headers;
-	requestBody: ArrayBuffer | null;
-	response: Response;
-	timestamp: number;
-	retryAttempt: number;
-	failoverAttempts: number;
-	agentUsed?: string | null;
+        requestId: string;
+        method: string;
+        path: string;
+        account: Account | null;
+        requestHeaders: Headers;
+        requestBody: ArrayBuffer | null;
+        response: Response;
+        timestamp: number;
+        retryAttempt: number;
+        failoverAttempts: number;
+        agentUsed?: string | null;
+        userId?: string | null;
 }
 
 /**
@@ -44,19 +45,20 @@ export async function forwardToClient(
 	options: ResponseHandlerOptions,
 	ctx: ProxyContext,
 ): Promise<Response> {
-	const {
-		requestId,
-		method,
-		path,
-		account,
-		requestHeaders,
-		requestBody,
-		response: responseRaw,
-		timestamp,
-		retryAttempt, // Always 0 in new flow, but kept for message compatibility
-		failoverAttempts,
-		agentUsed,
-	} = options;
+        const {
+                requestId,
+                method,
+                path,
+                account,
+                requestHeaders,
+                requestBody,
+                response: responseRaw,
+                timestamp,
+                retryAttempt, // Always 0 in new flow, but kept for message compatibility
+                failoverAttempts,
+                agentUsed,
+                userId,
+        } = options;
 
 	// Always strip compression headers *before* we do anything else
 	const response = withSanitizedProxyHeaders(responseRaw);
@@ -70,25 +72,26 @@ export async function forwardToClient(
 	const isStream = ctx.provider.isStreamingResponse?.(response) ?? false;
 
 	// Send START message immediately
-	const startMessage: StartMessage = {
-		type: "start",
-		requestId,
-		accountId: account?.id || null,
-		method,
-		path,
-		timestamp,
-		requestHeaders: requestHeadersObj,
-		requestBody: requestBody
-			? Buffer.from(requestBody).toString("base64")
-			: null,
-		responseStatus: response.status,
-		responseHeaders: responseHeadersObj,
-		isStream,
-		providerName: ctx.provider.name,
-		agentUsed: agentUsed || null,
-		retryAttempt,
-		failoverAttempts,
-	};
+        const startMessage: StartMessage = {
+                type: "start",
+                requestId,
+                accountId: account?.id || null,
+                method,
+                path,
+                timestamp,
+                requestHeaders: requestHeadersObj,
+                requestBody: requestBody
+                        ? Buffer.from(requestBody).toString("base64")
+                        : null,
+                responseStatus: response.status,
+                responseHeaders: responseHeadersObj,
+                isStream,
+                providerName: ctx.provider.name,
+                agentUsed: agentUsed || null,
+                retryAttempt,
+                failoverAttempts,
+                userId: userId || null,
+        };
 	ctx.usageWorker.postMessage(startMessage);
 
 	// Emit request start event for real-time dashboard

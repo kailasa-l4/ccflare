@@ -34,20 +34,21 @@ export abstract class BaseProvider implements Provider {
 	 * @param accessToken - OAuth access token (for Bearer authentication)
 	 * @param apiKey - API key (provider-specific header)
 	 */
-	prepareHeaders(
-		headers: Headers,
-		accessToken?: string,
-		_apiKey?: string,
-	): Headers {
-		const newHeaders = new Headers(headers);
-		if (accessToken) {
-			newHeaders.set("Authorization", `Bearer ${accessToken}`);
-		}
-		// Note: API key handling is provider-specific and should be
-		// implemented in the provider subclass
-		newHeaders.delete("host");
-		return newHeaders;
-	}
+        prepareHeaders(
+                headers: Headers,
+                accessToken?: string,
+                _apiKey?: string,
+        ): Headers {
+                const newHeaders = new Headers(headers);
+                if (accessToken) {
+                        newHeaders.set("Authorization", `Bearer ${accessToken}`);
+                }
+                newHeaders.delete("x-ccflare-api-key");
+                // Note: API key handling is provider-specific and should be
+                // implemented in the provider subclass
+                newHeaders.delete("host");
+                return newHeaders;
+        }
 
 	/**
 	 * Parse rate limit information from response
