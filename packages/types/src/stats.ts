@@ -1,33 +1,70 @@
 // Stats types
 export interface Stats {
-	totalRequests: number;
-	successRate: number;
-	activeAccounts: number;
-	avgResponseTime: number;
-	totalTokens: number;
-	totalCostUsd: number;
-	topModels: Array<{ model: string; count: number }>;
-	avgTokensPerSecond: number | null;
+        totalRequests: number;
+        successRate: number;
+        activeAccounts: number;
+        activeUsers: number;
+        avgResponseTime: number;
+        totalTokens: number;
+        totalCostUsd: number;
+        topModels: Array<{ model: string; count: number }>;
+        avgTokensPerSecond: number | null;
 }
 
 export interface StatsResponse {
-	totalRequests: number;
-	successRate: number;
-	activeAccounts: number;
-	avgResponseTime: number;
-	totalTokens: number;
-	totalCostUsd: number;
-	topModels: Array<{ model: string; count: number }>;
-	avgTokensPerSecond: number | null;
+        totalRequests: number;
+        successRate: number;
+        activeAccounts: number;
+        activeUsers: number;
+        avgResponseTime: number;
+        totalTokens: number;
+        totalCostUsd: number;
+        topModels: Array<{ model: string; count: number }>;
+        avgTokensPerSecond: number | null;
+}
+
+export interface UserStatsSummary {
+        userId: string;
+        requestCount: number;
+        successRate: number;
 }
 
 export interface StatsWithAccounts extends Stats {
-	accounts: Array<{
-		name: string;
-		requestCount: number;
-		successRate: number;
-	}>;
-	recentErrors: string[];
+        accounts: Array<{
+                name: string;
+                requestCount: number;
+                successRate: number;
+        }>;
+        users: UserStatsSummary[];
+        recentErrors: string[];
+}
+
+export interface UserActivityEntry {
+        id: string;
+        timestamp: number;
+        method: string;
+        path: string;
+        accountId: string | null;
+        statusCode: number | null;
+        success: boolean;
+        responseTimeMs: number | null;
+}
+
+export interface UserUsageResponse {
+        userId: string;
+        totals: {
+                totalRequests: number;
+                successRate: number;
+                avgResponseTime: number;
+                totalTokens: number;
+                totalCostUsd: number;
+                avgTokensPerSecond: number | null;
+                inputTokens: number;
+                outputTokens: number;
+                cacheReadInputTokens: number;
+                cacheCreationInputTokens: number;
+        };
+        recentActivity: UserActivityEntry[];
 }
 
 // Analytics types
@@ -62,33 +99,39 @@ export interface ModelPerformance {
 }
 
 export interface AnalyticsResponse {
-	meta?: {
-		range: string;
-		bucket: string;
-		cumulative?: boolean;
-	};
-	totals: {
-		requests: number;
-		successRate: number;
-		activeAccounts: number;
-		avgResponseTime: number;
-		totalTokens: number;
-		totalCostUsd: number;
-		avgTokensPerSecond: number | null;
-	};
-	timeSeries: TimePoint[];
-	tokenBreakdown: TokenBreakdown;
-	modelDistribution: Array<{ model: string; count: number }>;
-	accountPerformance: Array<{
-		name: string;
-		requests: number;
-		successRate: number;
-	}>;
-	costByModel: Array<{
-		model: string;
-		costUsd: number;
-		requests: number;
-		totalTokens?: number;
+        meta?: {
+                range: string;
+                bucket: string;
+                cumulative?: boolean;
+        };
+        totals: {
+                requests: number;
+                successRate: number;
+                activeAccounts: number;
+                activeUsers: number;
+                avgResponseTime: number;
+                totalTokens: number;
+                totalCostUsd: number;
+                avgTokensPerSecond: number | null;
+        };
+        timeSeries: TimePoint[];
+        tokenBreakdown: TokenBreakdown;
+        modelDistribution: Array<{ model: string; count: number }>;
+        accountPerformance: Array<{
+                name: string;
+                requests: number;
+                successRate: number;
+        }>;
+        userPerformance: Array<{
+                userId: string;
+                requests: number;
+                successRate: number;
+        }>;
+        costByModel: Array<{
+                model: string;
+                costUsd: number;
+                requests: number;
+                totalTokens?: number;
 	}>;
 	modelPerformance: ModelPerformance[];
 }

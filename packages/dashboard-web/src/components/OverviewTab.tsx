@@ -207,12 +207,13 @@ export function OverviewTab() {
 				/>
 			</div>
 
-			<ChartsSection
-				timeSeriesData={timeSeriesData}
-				modelData={modelData}
-				accountHealthData={accountHealthData}
-				loading={loading}
-			/>
+                        <ChartsSection
+                                timeSeriesData={timeSeriesData}
+                                modelData={modelData}
+                                accountHealthData={accountHealthData}
+                                userPerformance={analytics?.userPerformance || []}
+                                loading={loading}
+                        />
 
 			<SystemStatus recentErrors={stats?.recentErrors} />
 

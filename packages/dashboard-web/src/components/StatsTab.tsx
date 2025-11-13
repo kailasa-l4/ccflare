@@ -63,15 +63,20 @@ export function StatsTab() {
 
 	return (
 		<div className="space-y-4">
-			<Card>
-				<CardHeader>
-					<div className="flex items-center justify-between">
-						<CardTitle>Account Performance</CardTitle>
-						<Button onClick={() => loadStats()} variant="ghost" size="sm">
-							<RefreshCw className="h-4 w-4" />
-						</Button>
-					</div>
-				</CardHeader>
+                        <Card>
+                                <CardHeader>
+                                        <div className="flex items-center justify-between">
+                                                <div>
+                                                        <CardTitle>Account Performance</CardTitle>
+                                                        <CardDescription>
+                                                                Active accounts: {stats?.activeAccounts ?? 0}
+                                                        </CardDescription>
+                                                </div>
+                                                <Button onClick={() => loadStats()} variant="ghost" size="sm">
+                                                        <RefreshCw className="h-4 w-4" />
+                                                </Button>
+                                        </div>
+                                </CardHeader>
 				<CardContent>
 					{stats?.accounts && stats.accounts.length > 0 ? (
 						<div className="space-y-4">
@@ -114,16 +119,56 @@ export function StatsTab() {
 								),
 							)}
 						</div>
-					) : (
-						<p className="text-muted-foreground">No account data available</p>
-					)}
-				</CardContent>
-			</Card>
+                                        ) : (
+                                                <p className="text-muted-foreground">No account data available</p>
+                                        )}
+                                </CardContent>
+                        </Card>
 
-			{stats?.recentErrors && stats.recentErrors.length > 0 && (
-				<Card>
-					<CardHeader>
-						<CardTitle>Recent Errors</CardTitle>
+                        <Card>
+                                <CardHeader>
+                                        <CardTitle>User Performance</CardTitle>
+                                        <CardDescription>
+                                                Active users: {stats?.activeUsers ?? 0}
+                                        </CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                        {stats?.users && stats.users.length > 0 ? (
+                                                <div className="space-y-3">
+                                                        {stats.users.map((user) => (
+                                                                <div
+                                                                        key={user.userId}
+                                                                        className="flex flex-col gap-1 border rounded-md p-3"
+                                                                >
+                                                                        <div className="flex items-center justify-between text-sm">
+                                                                                <span className="font-medium truncate">
+                                                                                        {user.userId}
+                                                                                </span>
+                                                                                <span className="text-muted-foreground">
+                                                                                        {user.requestCount} requests
+                                                                                </span>
+                                                                        </div>
+                                                                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                                                                <span>Success rate</span>
+                                                                                <span className="font-medium text-foreground">
+                                                                                        {formatPercentage(user.successRate)}
+                                                                                </span>
+                                                                        </div>
+                                                                </div>
+                                                        ))}
+                                                </div>
+                                        ) : (
+                                                <p className="text-muted-foreground">
+                                                        No authenticated user metrics available
+                                                </p>
+                                        )}
+                                </CardContent>
+                        </Card>
+
+                        {stats?.recentErrors && stats.recentErrors.length > 0 && (
+                                <Card>
+                                        <CardHeader>
+                                                <CardTitle>Recent Errors</CardTitle>
 						<CardDescription>Last 10 errors from all accounts</CardDescription>
 					</CardHeader>
 					<CardContent>

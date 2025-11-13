@@ -28,16 +28,17 @@ export function useRequestStream(limit = 200) {
 
 			es.addEventListener("message", (ev) => {
 				const evt = JSON.parse(ev.data) as
-					| {
-							type: "start";
-							id: string;
-							method: string;
-							path: string;
-							timestamp: number;
-							accountId: string | null;
-							statusCode: number;
-							agentUsed: string | null;
-					  }
+                                        | {
+                                                        type: "start";
+                                                        id: string;
+                                                        method: string;
+                                                        path: string;
+                                                        timestamp: number;
+                                                        accountId: string | null;
+                                                        userId: string | null;
+                                                        statusCode: number;
+                                                        agentUsed: string | null;
+                                          }
 					| { type: "summary"; payload: RequestResponse }
 					| { type: "payload"; payload: RequestPayload };
 
@@ -72,25 +73,26 @@ export function useRequestStream(limit = 200) {
 							const account = accounts?.find((a) => a.id === evt.accountId);
 
 							// Create a lightweight placeholder payload
-							const placeholder: RequestPayload = {
-								id: evt.id,
-								request: { headers: {}, body: null },
-								response: {
-									status: evt.statusCode,
-									headers: {},
-									body: null,
-								},
-								meta: {
-									timestamp: evt.timestamp,
-									path: evt.path,
-									method: evt.method,
-									accountId: evt.accountId || undefined,
-									accountName: account?.name,
-									success: false,
-									pending: true,
-									agentUsed: evt.agentUsed || undefined,
-								},
-							};
+                                                                const placeholder: RequestPayload = {
+                                                                        id: evt.id,
+                                                                        request: { headers: {}, body: null },
+                                                                        response: {
+                                                                                status: evt.statusCode,
+                                                                                headers: {},
+                                                                                body: null,
+                                                                        },
+                                                                        meta: {
+                                                                                timestamp: evt.timestamp,
+                                                                                path: evt.path,
+                                                                                method: evt.method,
+                                                                                accountId: evt.accountId || undefined,
+                                                                                accountName: account?.name,
+                                                                                userId: evt.userId || undefined,
+                                                                                success: false,
+                                                                                pending: true,
+                                                                                agentUsed: evt.agentUsed || undefined,
+                                                                        },
+                                                                };
 
 							// Check if this request already exists
 							const existingIndex = current.requests.findIndex(

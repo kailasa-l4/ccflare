@@ -22,17 +22,18 @@ function isExpectedResponse(path: string, response: Response): boolean {
 }
 
 export interface ResponseHandlerOptions {
-	requestId: string;
-	method: string;
-	path: string;
-	account: Account | null;
-	requestHeaders: Headers;
-	requestBody: ArrayBuffer | null;
-	response: Response;
-	timestamp: number;
-	retryAttempt: number;
-	failoverAttempts: number;
-	agentUsed?: string | null;
+        requestId: string;
+        method: string;
+        path: string;
+        account: Account | null;
+        requestHeaders: Headers;
+        requestBody: ArrayBuffer | null;
+        response: Response;
+        timestamp: number;
+        retryAttempt: number;
+        failoverAttempts: number;
+        agentUsed?: string | null;
+        userId?: string | null;
 }
 
 /**
@@ -55,8 +56,9 @@ export async function forwardToClient(
 		timestamp,
 		retryAttempt, // Always 0 in new flow, but kept for message compatibility
 		failoverAttempts,
-		agentUsed,
-	} = options;
+                agentUsed,
+                userId = null,
+        } = options;
 
 	// Always strip compression headers *before* we do anything else
 	const response = withSanitizedProxyHeaders(responseRaw);
@@ -77,10 +79,11 @@ export async function forwardToClient(
 		method,
 		path,
 		timestamp,
+		userId,
 		requestHeaders: requestHeadersObj,
 		requestBody: requestBody
-			? Buffer.from(requestBody).toString("base64")
-			: null,
+		        ? Buffer.from(requestBody).toString("base64")
+		        : null,
 		responseStatus: response.status,
 		responseHeaders: responseHeadersObj,
 		isStream,
@@ -99,6 +102,7 @@ export async function forwardToClient(
 		method,
 		path,
 		accountId: account?.id || null,
+		userId,
 		statusCode: response.status,
 		agentUsed: agentUsed || null,
 	});
@@ -132,18 +136,20 @@ export async function forwardToClient(
 					type: "end",
 					requestId,
 					success: isExpectedResponse(path, analyticsClone),
+					userId,
 				};
 				ctx.usageWorker.postMessage(endMsg);
-			} catch (err) {
-				const endMsg: EndMessage = {
-					type: "end",
-					requestId,
-					success: false,
-					error: (err as Error).message,
-				};
-				ctx.usageWorker.postMessage(endMsg);
-			}
-		})();
+                } catch (err) {
+                        const endMsg: EndMessage = {
+                                type: "end",
+                                requestId,
+                                success: false,
+                                error: (err as Error).message,
+                                userId,
+                        };
+                        ctx.usageWorker.postMessage(endMsg);
+                }
+        })();
 
 		// Return the sanitized response
 		return response;
@@ -159,6 +165,7 @@ export async function forwardToClient(
 			const endMsg: EndMessage = {
 				type: "end",
 				requestId,
+				userId,
 				responseBody:
 					bodyBuf.byteLength > 0
 						? Buffer.from(bodyBuf).toString("base64")
@@ -170,8 +177,9 @@ export async function forwardToClient(
 			const endMsg: EndMessage = {
 				type: "end",
 				requestId,
-				success: false,
-				error: (err as Error).message,
+					success: false,
+					error: (err as Error).message,
+					userId,
 			};
 			ctx.usageWorker.postMessage(endMsg);
 		}

@@ -10,13 +10,32 @@ import { ERROR_MESSAGES } from "./proxy-types";
  * @param url - The parsed URL
  * @returns Request metadata object
  */
+function extractUserId(req: Request): string | null {
+        const candidateHeaders = [
+                "x-ccflare-user-id",
+                "x-cc-user-id",
+                "x-user-id",
+                "cf-user-id",
+        ];
+
+        for (const header of candidateHeaders) {
+                const value = req.headers.get(header);
+                if (value && value.trim().length > 0) {
+                        return value.trim();
+                }
+        }
+
+        return null;
+}
+
 export function createRequestMetadata(req: Request, url: URL): RequestMeta {
-	return {
-		id: crypto.randomUUID(),
-		method: req.method,
-		path: url.pathname,
-		timestamp: Date.now(),
-	};
+        return {
+                id: crypto.randomUUID(),
+                method: req.method,
+                path: url.pathname,
+                timestamp: Date.now(),
+                userId: extractUserId(req),
+        };
 }
 
 /**

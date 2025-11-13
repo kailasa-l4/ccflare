@@ -1,3 +1,4 @@
+import { formatPercentage } from "@ccflare/ui-common";
 import { CHART_COLORS, COLORS } from "../../constants";
 import {
 	BaseAreaChart,
@@ -14,30 +15,36 @@ import {
 } from "../ui/card";
 
 interface ChartsSectionProps {
-	timeSeriesData: Array<{
-		time: string;
-		requests: number;
-		successRate: number;
-		responseTime: number;
-		cost: string;
-	}>;
-	modelData: Array<{ name: string; value: number }>;
-	accountHealthData: Array<{
-		name: string;
-		requests: number;
-		successRate: number;
-	}>;
-	loading: boolean;
+        timeSeriesData: Array<{
+                time: string;
+                requests: number;
+                successRate: number;
+                responseTime: number;
+                cost: string;
+        }>;
+        modelData: Array<{ name: string; value: number }>;
+        accountHealthData: Array<{
+                name: string;
+                requests: number;
+                successRate: number;
+        }>;
+        userPerformance: Array<{
+                userId: string;
+                requests: number;
+                successRate: number;
+        }>;
+        loading: boolean;
 }
 
 export function ChartsSection({
-	timeSeriesData,
-	modelData,
-	accountHealthData,
-	loading,
+        timeSeriesData,
+        modelData,
+        accountHealthData,
+        userPerformance,
+        loading,
 }: ChartsSectionProps) {
-	return (
-		<>
+        return (
+                <>
 			{/* Charts Row 1 */}
 			<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 				{/* Request Volume Chart */}
@@ -77,15 +84,15 @@ export function ChartsSection({
 			</div>
 
 			{/* Charts Row 2 */}
-			<div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-				{/* Model Distribution */}
-				<Card>
-					<CardHeader>
-						<CardTitle>Model Usage</CardTitle>
-						<CardDescription>
-							Distribution of API calls by model
-						</CardDescription>
-					</CardHeader>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                {/* Model Distribution */}
+                                <Card>
+                                        <CardHeader>
+                                                <CardTitle>Model Usage</CardTitle>
+                                                <CardDescription>
+                                                        Distribution of API calls by model
+                                                </CardDescription>
+                                        </CardHeader>
 					<CardContent>
 						<BasePieChart
 							data={modelData}
@@ -120,12 +127,12 @@ export function ChartsSection({
 				</Card>
 
 				{/* Account Health */}
-				<Card className="lg:col-span-2">
-					<CardHeader>
-						<CardTitle>Account Performance</CardTitle>
-						<CardDescription>
-							Request distribution and success rates by account
-						</CardDescription>
+                                <Card>
+                                        <CardHeader>
+                                                <CardTitle>Account Performance</CardTitle>
+                                                <CardDescription>
+                                                        Request distribution and success rates by account
+                                                </CardDescription>
 					</CardHeader>
 					<CardContent>
 						<BaseBarChart
@@ -144,10 +151,52 @@ export function ChartsSection({
 							height="small"
 							secondaryYAxis={true}
 							showLegend={true}
-						/>
-					</CardContent>
-				</Card>
-			</div>
-		</>
-	);
+                                                />
+                                        </CardContent>
+                                </Card>
+                        </div>
+
+                        <Card>
+                                <CardHeader>
+                                        <CardTitle>User Performance</CardTitle>
+                                        <CardDescription>
+                                                Authenticated user activity and success rates
+                                        </CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                        {loading ? (
+                                                <p className="text-muted-foreground">Loading user metrics...</p>
+                                        ) : userPerformance.length === 0 ? (
+                                                <p className="text-muted-foreground">
+                                                        No authenticated user activity recorded yet
+                                                </p>
+                                        ) : (
+                                                <div className="space-y-3">
+                                                        {userPerformance.map((user) => (
+                                                                <div
+                                                                        key={user.userId}
+                                                                        className="flex flex-col gap-1 border rounded-md p-3"
+                                                                >
+                                                                        <div className="flex items-center justify-between text-sm">
+                                                                                <span className="font-medium truncate">
+                                                                                        {user.userId}
+                                                                                </span>
+                                                                                <span className="text-muted-foreground">
+                                                                                        {user.requests} requests
+                                                                                </span>
+                                                                        </div>
+                                                                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                                                                <span>Success rate</span>
+                                                                                <span className="font-medium text-foreground">
+                                                                                        {formatPercentage(user.successRate)}
+                                                                                </span>
+                                                                        </div>
+                                                                </div>
+                                                        ))}
+                                                </div>
+                                        )}
+                                </CardContent>
+                        </Card>
+                </>
+        );
 }

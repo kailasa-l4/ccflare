@@ -4,11 +4,12 @@ import type {
 	Agent,
 	AgentUpdatePayload,
 	AgentWorkspace,
-	AnalyticsResponse,
-	LogEvent,
-	RequestPayload,
-	RequestResponse,
-	StatsWithAccounts,
+        AnalyticsResponse,
+        LogEvent,
+        RequestPayload,
+        RequestResponse,
+        StatsWithAccounts,
+        UserUsageResponse,
 } from "@ccflare/types";
 import { API_LIMITS, API_TIMEOUT } from "./constants";
 
@@ -20,10 +21,11 @@ export type RequestSummary = RequestResponse;
 
 // Re-export types directly
 export type {
-	Agent,
-	AgentWorkspace,
-	RequestPayload,
-	RequestResponse,
+        Agent,
+        AgentWorkspace,
+        RequestPayload,
+        RequestResponse,
+        UserUsageResponse,
 } from "@ccflare/types";
 
 // Agent response interface
@@ -139,11 +141,11 @@ class API extends HttpClient {
 		return this.get<RequestSummary[]>(`/api/requests?limit=${limit}`);
 	}
 
-	async getAnalytics(
-		range = "24h",
-		filters?: {
-			accounts?: string[];
-			models?: string[];
+        async getAnalytics(
+                range = "24h",
+                filters?: {
+                        accounts?: string[];
+                        models?: string[];
 			status?: "all" | "success" | "error";
 		},
 		mode: "normal" | "cumulative" = "normal",
@@ -181,16 +183,23 @@ class API extends HttpClient {
 		}
 	}
 
-	async resumeAccount(accountId: string): Promise<void> {
-		try {
-			await this.post(`/api/accounts/${accountId}/resume`);
-		} catch (error) {
-			if (error instanceof HttpError) {
-				throw new Error(error.message);
-			}
-			throw error;
-		}
-	}
+        async resumeAccount(accountId: string): Promise<void> {
+                try {
+                        await this.post(`/api/accounts/${accountId}/resume`);
+                } catch (error) {
+                        if (error instanceof HttpError) {
+                                throw new Error(error.message);
+                        }
+                        throw error;
+                }
+        }
+
+        async getUserUsage(userId: string, limit = 20): Promise<UserUsageResponse> {
+                const encodedId = encodeURIComponent(userId);
+                return this.get<UserUsageResponse>(
+                        `/api/users/${encodedId}/usage?limit=${limit}`,
+                );
+        }
 
 	async renameAccount(
 		accountId: string,

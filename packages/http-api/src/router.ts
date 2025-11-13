@@ -34,6 +34,7 @@ import {
 } from "./handlers/requests";
 import { createRequestsStreamHandler } from "./handlers/requests-stream";
 import { createStatsHandler, createStatsResetHandler } from "./handlers/stats";
+import { createUserUsageHandler } from "./handlers/users";
 import type { APIContext } from "./types";
 import { errorResponse } from "./utils/http-error";
 
@@ -72,11 +73,12 @@ export class APIRouter {
 		const analyticsHandler = createAnalyticsHandler(this.context);
 		const oauthInitHandler = createOAuthInitHandler(dbOps);
 		const oauthCallbackHandler = createOAuthCallbackHandler(dbOps);
-		const agentsHandler = createAgentsListHandler(dbOps);
-		const workspacesHandler = createWorkspacesListHandler();
-		const requestsStreamHandler = createRequestsStreamHandler();
-		const cleanupHandler = createCleanupHandler(dbOps, config);
-		const compactHandler = createCompactHandler(dbOps);
+                const agentsHandler = createAgentsListHandler(dbOps);
+                const workspacesHandler = createWorkspacesListHandler();
+                const requestsStreamHandler = createRequestsStreamHandler();
+                const cleanupHandler = createCleanupHandler(dbOps, config);
+                const compactHandler = createCompactHandler(dbOps);
+                const userUsageHandler = createUserUsageHandler(dbOps);
 
 		// Register routes
 		this.handlers.set("GET:/health", () => healthHandler());
@@ -231,11 +233,11 @@ export class APIRouter {
 		}
 
 		// Check for dynamic agent endpoints
-		if (path.startsWith("/api/agents/")) {
-			const parts = path.split("/");
-			const agentId = parts[3];
+                if (path.startsWith("/api/agents/")) {
+                        const parts = path.split("/");
+                        const agentId = parts[3];
 
-			// Agent preference update
+                        // Agent preference update
 			if (path.endsWith("/preference") && method === "POST") {
 				const preferenceHandler = createAgentPreferenceUpdateHandler(
 					this.context.dbOps,
@@ -253,10 +255,32 @@ export class APIRouter {
 					req,
 					url,
 				);
-			}
-		}
+                        }
+                }
 
-		// No matching route
-		return null;
-	}
+                if (path.startsWith("/api/users/")) {
+                        const parts = path.split("/");
+                        const userId = parts[3] ? decodeURIComponent(parts[3]) : "";
+
+                        if (parts.length === 5 && parts[4] === "usage" && method === "GET") {
+                                const limitParam = url.searchParams.get("limit");
+                                const limit =
+                                        limitParam
+                                                ?
+                                                        validateNumber(limitParam, "limit", {
+                                                                min: 1,
+                                                                max: 500,
+                                                                integer: true,
+                                                        }) || 20
+                                                : 20;
+
+                                return await this.wrapHandler(() =>
+                                        userUsageHandler(userId, limit),
+                                )(req, url);
+                        }
+                }
+
+                // No matching route
+                return null;
+        }
 }

@@ -5,6 +5,7 @@ export interface RequestData {
 	method: string;
 	path: string;
 	accountUsed: string | null;
+	userId?: string | null;
 	statusCode: number | null;
 	success: boolean;
 	errorMessage: string | null;
@@ -26,62 +27,72 @@ export interface RequestData {
 }
 
 export class RequestRepository extends BaseRepository<RequestData> {
-	saveMeta(
-		id: string,
-		method: string,
-		path: string,
-		accountUsed: string | null,
-		statusCode: number | null,
-		timestamp?: number,
-	): void {
-		this.run(
-			`
-			INSERT INTO requests (
-				id, timestamp, method, path, account_used, 
-				status_code, success, error_message, response_time_ms, failover_attempts
-			)
-			VALUES (?, ?, ?, ?, ?, ?, 0, NULL, 0, 0)
-		`,
-			[id, timestamp || Date.now(), method, path, accountUsed, statusCode],
-		);
-	}
+        saveMeta(
+                id: string,
+                method: string,
+                path: string,
+                accountUsed: string | null,
+                userId: string | null,
+                statusCode: number | null,
+                timestamp?: number,
+        ): void {
+                this.run(
+                        `
+                        INSERT INTO requests (
+                                id, timestamp, method, path, account_used, user_id,
+                                status_code, success, error_message, response_time_ms, failover_attempts
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, 0, 0)
+                `,
+                        [
+                                id,
+                                timestamp || Date.now(),
+                                method,
+                                path,
+                                accountUsed,
+                                userId,
+                                statusCode,
+                        ],
+                );
+        }
 
 	save(data: RequestData): void {
 		const { usage } = data;
 		this.run(
-			`
-			INSERT OR REPLACE INTO requests (
-				id, timestamp, method, path, account_used, 
-				status_code, success, error_message, response_time_ms, failover_attempts,
-				model, prompt_tokens, completion_tokens, total_tokens, cost_usd,
-				input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens,
-				agent_used, output_tokens_per_second
-			)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		        `
+		        INSERT OR REPLACE INTO requests (
+		                id, timestamp, method, path, account_used, user_id,
+		                status_code, success, error_message, response_time_ms, failover_attempts,
+		                model, prompt_tokens, completion_tokens, total_tokens, cost_usd,
+		                input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens,
+		                agent_used, output_tokens_per_second
+		        )
+		        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
-			[
-				data.id,
-				Date.now(),
-				data.method,
-				data.path,
-				data.accountUsed,
-				data.statusCode,
-				data.success ? 1 : 0,
-				data.errorMessage,
-				data.responseTime,
-				data.failoverAttempts,
-				usage?.model || null,
-				usage?.promptTokens || null,
-				usage?.completionTokens || null,
-				usage?.totalTokens || null,
-				usage?.costUsd || null,
-				usage?.inputTokens || null,
-				usage?.cacheReadInputTokens || null,
-				usage?.cacheCreationInputTokens || null,
-				usage?.outputTokens || null,
-				data.agentUsed || null,
-				usage?.tokensPerSecond || null,
-			],
+		        [
+		                data.id,
+		                Date.now(),
+		                data.method,
+		                data.path,
+		                data.accountUsed,
+		                data.userId ?? null,
+		                data.statusCode,
+		                data.success ? 1 : 0,
+		                data.errorMessage,
+		                data.responseTime,
+		                data.failoverAttempts,
+		                usage?.model || null,
+		                usage?.promptTokens || null,
+		                usage?.completionTokens || null,
+		                usage?.totalTokens || null,
+		                usage?.costUsd || null,
+		                usage?.inputTokens || null,
+		                usage?.cacheReadInputTokens || null,
+		                usage?.cacheCreationInputTokens || null,
+		                usage?.outputTokens || null,
+		                data.agentUsed || null,
+		                usage?.tokensPerSecond || null,
+		        ],
 		);
 	}
 
@@ -121,13 +132,14 @@ export class RequestRepository extends BaseRepository<RequestData> {
 	}
 
 	// Payload management
-	savePayload(id: string, data: unknown): void {
+	savePayload(id: string, userId: string | null, data: unknown): void {
 		const json = JSON.stringify(data);
 		this.run(
-			`INSERT OR REPLACE INTO request_payloads (id, json) VALUES (?, ?)`,
-			[id, json],
+		        `INSERT OR REPLACE INTO request_payloads (id, user_id, json) VALUES (?, ?, ?)`,
+		        [id, userId, json],
 		);
 	}
+
 
 	getPayload(id: string): unknown | null {
 		const row = this.get<{ json: string }>(

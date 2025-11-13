@@ -1,9 +1,10 @@
 export interface RequestMeta {
-	id: string;
-	method: string;
-	path: string;
-	timestamp: number;
-	agentUsed?: string | null;
+        id: string;
+        method: string;
+        path: string;
+        timestamp: number;
+        userId?: string | null;
+        agentUsed?: string | null;
 }
 
 export interface AgentUpdatePayload {

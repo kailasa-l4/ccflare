@@ -6,38 +6,44 @@ import { jsonResponse } from "@ccflare/http-common";
  */
 export function createStatsHandler(dbOps: DatabaseOperations) {
 	return (): Response => {
-		const statsRepository = dbOps.getStatsRepository();
+                const statsRepository = dbOps.getStatsRepository();
 
-		// Get overall statistics using the consolidated repository
-		const stats = statsRepository.getAggregatedStats();
-		const activeAccounts = statsRepository.getActiveAccountCount();
+                // Get overall statistics using the consolidated repository
+                const stats = statsRepository.getAggregatedStats();
+                const activeAccounts = statsRepository.getActiveAccountCount();
+                const activeUsers = statsRepository.getActiveUserCount();
 
-		const successRate =
-			stats.totalRequests > 0
-				? Math.round((stats.successfulRequests / stats.totalRequests) * 100)
-				: 0;
+                const successRate =
+                        stats.totalRequests > 0
+                                ? Math.round((stats.successfulRequests / stats.totalRequests) * 100)
+                                : 0;
 
-		// Get per-account stats (including unauthenticated requests)
-		const accountsWithStats = statsRepository.getAccountStats(10, true);
+                // Get per-account stats (including unauthenticated requests)
+                const accountsWithStats = statsRepository.getAccountStats(10, true);
 
-		// Get recent errors
-		const recentErrors = statsRepository.getRecentErrors();
+                // Get per-user stats (only authenticated users)
+                const usersWithStats = statsRepository.getUserStats(10);
 
-		// Get top models
+                // Get recent errors
+                const recentErrors = statsRepository.getRecentErrors();
+
+                // Get top models
 		const topModels = statsRepository.getTopModels();
 
 		const response = {
-			totalRequests: stats.totalRequests,
-			successRate,
-			activeAccounts,
-			avgResponseTime: Math.round(stats.avgResponseTime || 0),
-			totalTokens: stats.totalTokens,
-			totalCostUsd: stats.totalCostUsd,
-			topModels,
-			avgTokensPerSecond: stats.avgTokensPerSecond,
-			accounts: accountsWithStats,
-			recentErrors,
-		};
+                        totalRequests: stats.totalRequests,
+                        successRate,
+                        activeAccounts,
+                        activeUsers,
+                        avgResponseTime: Math.round(stats.avgResponseTime || 0),
+                        totalTokens: stats.totalTokens,
+                        totalCostUsd: stats.totalCostUsd,
+                        topModels,
+                        avgTokensPerSecond: stats.avgTokensPerSecond,
+                        accounts: accountsWithStats,
+                        users: usersWithStats,
+                        recentErrors,
+                };
 
 		return jsonResponse(response);
 	};

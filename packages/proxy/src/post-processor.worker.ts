@@ -293,10 +293,11 @@ async function handleStart(msg: StartMessage): Promise<void> {
 	// Save minimal request info immediately
 	asyncWriter.enqueue(() =>
 		dbOps.saveRequestMeta(
-			msg.requestId,
-			msg.method,
-			msg.path,
-			msg.accountId,
+                        msg.requestId,
+                        msg.method,
+                        msg.path,
+                        msg.accountId,
+                        msg.userId ?? null,
 			msg.responseStatus,
 			msg.timestamp,
 		),
@@ -397,10 +398,11 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 	// Update request with final data
 	asyncWriter.enqueue(() =>
 		dbOps.saveRequest(
-			startMessage.requestId,
-			startMessage.method,
-			startMessage.path,
-			startMessage.accountId,
+                        startMessage.requestId,
+                        startMessage.method,
+                        startMessage.path,
+                        startMessage.accountId,
+                        startMessage.userId ?? null,
 			startMessage.responseStatus,
 			msg.success,
 			msg.error || null,
@@ -442,27 +444,28 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 		}
 	}
 
-	const payload = {
-		request: {
-			headers: startMessage.requestHeaders,
-			body: startMessage.requestBody,
-		},
-		response: {
-			status: startMessage.responseStatus,
-			headers: startMessage.responseHeaders,
-			body: responseBody,
-		},
-		meta: {
-			accountId: startMessage.accountId || NO_ACCOUNT_ID,
-			timestamp: startMessage.timestamp,
-			success: msg.success,
-			isStream: startMessage.isStream,
-			retry: startMessage.retryAttempt,
-		},
-	};
+        const payload = {
+                request: {
+                        headers: startMessage.requestHeaders,
+                        body: startMessage.requestBody,
+                },
+                response: {
+                        status: startMessage.responseStatus,
+                        headers: startMessage.responseHeaders,
+                        body: responseBody,
+                },
+                meta: {
+                        accountId: startMessage.accountId || NO_ACCOUNT_ID,
+                        userId: startMessage.userId || null,
+                        timestamp: startMessage.timestamp,
+                        success: msg.success,
+                        isStream: startMessage.isStream,
+                        retry: startMessage.retryAttempt,
+                },
+        };
 
 	asyncWriter.enqueue(() =>
-		dbOps.saveRequestPayload(startMessage.requestId, payload),
+		dbOps.saveRequestPayload(startMessage.requestId, startMessage.userId || null, payload),
 	);
 
 	// Log if we have usage
@@ -480,6 +483,7 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 		method: startMessage.method,
 		path: startMessage.path,
 		accountUsed: startMessage.accountId,
+		userId: startMessage.userId || null,
 		statusCode: startMessage.responseStatus,
 		success: msg.success,
 		errorMessage: msg.error || null,
@@ -516,13 +520,14 @@ async function handleEnd(msg: EndMessage): Promise<void> {
 			body: responseBody,
 		},
 		error: msg.error,
-		meta: {
-			accountId: startMessage.accountId || NO_ACCOUNT_ID,
-			timestamp: startMessage.timestamp,
-			success: msg.success,
-			retry: startMessage.retryAttempt,
-			path: startMessage.path,
-			method: startMessage.method,
+                meta: {
+                        accountId: startMessage.accountId || NO_ACCOUNT_ID,
+                        userId: startMessage.userId || null,
+                        timestamp: startMessage.timestamp,
+                        success: msg.success,
+                        retry: startMessage.retryAttempt,
+                        path: startMessage.path,
+                        method: startMessage.method,
 			agentUsed: state.agentUsed,
 		},
 	};
