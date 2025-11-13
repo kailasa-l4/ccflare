@@ -5,6 +5,7 @@ export interface RequestRow {
 	method: string;
 	path: string;
 	account_used: string | null;
+	user_id: string | null;
 	status_code: number | null;
 	success: 0 | 1;
 	error_message: string | null;
@@ -30,6 +31,7 @@ export interface Request {
 	method: string;
 	path: string;
 	accountUsed: string | null;
+	userId: string | null;
 	statusCode: number | null;
 	success: boolean;
 	errorMessage: string | null;
@@ -55,6 +57,7 @@ export interface RequestResponse {
 	method: string;
 	path: string;
 	accountUsed: string | null;
+	userId: string | null;
 	statusCode: number | null;
 	success: boolean;
 	errorMessage: string | null;
@@ -88,6 +91,7 @@ export interface RequestPayload {
 	error?: string;
 	meta: {
 		accountId?: string;
+		userId?: string | null;
 		accountName?: string;
 		retry?: number;
 		timestamp: number;
@@ -109,6 +113,7 @@ export function toRequest(row: RequestRow): Request {
 		method: row.method,
 		path: row.path,
 		accountUsed: row.account_used,
+		userId: row.user_id,
 		statusCode: row.status_code,
 		success: row.success === 1,
 		errorMessage: row.error_message,
@@ -135,6 +140,7 @@ export function toRequestResponse(request: Request): RequestResponse {
 		method: request.method,
 		path: request.path,
 		accountUsed: request.accountUsed,
+		userId: request.userId,
 		statusCode: request.statusCode,
 		success: request.success,
 		errorMessage: request.errorMessage,

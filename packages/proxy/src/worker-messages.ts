@@ -4,12 +4,13 @@
  */
 
 export interface StartMessage {
-	type: "start";
-	requestId: string;
-	accountId: string | null;
-	method: string;
-	path: string;
-	timestamp: number;
+        type: "start";
+        requestId: string;
+        accountId: string | null;
+        userId: string | null;
+        method: string;
+        path: string;
+        timestamp: number;
 
 	// Request details
 	requestHeaders: Record<string, string>;
@@ -38,11 +39,12 @@ export interface ChunkMessage {
 }
 
 export interface EndMessage {
-	type: "end";
-	requestId: string;
-	responseBody?: string | null; // base64 encoded, for non-streaming
-	success: boolean;
-	error?: string;
+        type: "end";
+        requestId: string;
+        responseBody?: string | null; // base64 encoded, for non-streaming
+        success: boolean;
+        error?: string;
+        userId?: string | null;
 }
 
 export interface ControlMessage {

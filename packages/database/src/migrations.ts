@@ -31,6 +31,7 @@ export function ensureSchema(db: Database): void {
 			method TEXT NOT NULL,
 			path TEXT NOT NULL,
 			account_used TEXT,
+			user_id TEXT,
 			status_code INTEGER,
 			success BOOLEAN,
 			error_message TEXT,
@@ -59,6 +60,7 @@ export function ensureSchema(db: Database): void {
 	db.run(`
 		CREATE TABLE IF NOT EXISTS request_payloads (
 			id TEXT PRIMARY KEY,
+			user_id TEXT,
 			json TEXT NOT NULL,
 			FOREIGN KEY (id) REFERENCES requests(id) ON DELETE CASCADE
 		)
@@ -184,6 +186,29 @@ export function runMigrations(db: Database): void {
 	}>;
 
 	const requestsColumnNames = requestsInfo.map((col) => col.name);
+
+        const requestPayloadsInfo = db
+                .prepare("PRAGMA table_info(request_payloads)")
+                .all() as Array<{
+                cid: number;
+                name: string;
+                type: string;
+                notnull: number;
+                dflt_value: any;
+                pk: number;
+        }>;
+
+        const requestPayloadColumnNames = requestPayloadsInfo.map((col) => col.name);
+
+        if (!requestPayloadColumnNames.includes("user_id")) {
+                db.prepare("ALTER TABLE request_payloads ADD COLUMN user_id TEXT").run();
+                log.info("Added user_id column to request_payloads table");
+        }
+
+	if (!requestsColumnNames.includes("user_id")) {
+		db.prepare("ALTER TABLE requests ADD COLUMN user_id TEXT").run();
+		log.info("Added user_id column to requests table");
+	}
 
 	// Add model column if it doesn't exist
 	if (!requestsColumnNames.includes("model")) {

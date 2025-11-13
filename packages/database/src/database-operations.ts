@@ -136,16 +136,18 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		method: string,
 		path: string,
 		accountUsed: string | null,
+		userId: string | null,
 		statusCode: number | null,
 		timestamp?: number,
 	): void {
 		this.requests.saveMeta(
-			id,
-			method,
-			path,
-			accountUsed,
-			statusCode,
-			timestamp,
+		        id,
+		        method,
+		        path,
+		        accountUsed,
+		        userId,
+		        statusCode,
+		        timestamp,
 		);
 	}
 
@@ -154,6 +156,7 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		method: string,
 		path: string,
 		accountUsed: string | null,
+		userId: string | null,
 		statusCode: number | null,
 		success: boolean,
 		errorMessage: string | null,
@@ -163,17 +166,18 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		agentUsed?: string,
 	): void {
 		this.requests.save({
-			id,
-			method,
-			path,
-			accountUsed,
-			statusCode,
-			success,
-			errorMessage,
-			responseTime,
-			failoverAttempts,
-			usage,
-			agentUsed,
+		        id,
+		        method,
+		        path,
+		        accountUsed,
+		        userId: userId ?? null,
+		        statusCode,
+		        success,
+		        errorMessage,
+		        responseTime,
+		        failoverAttempts,
+		        usage,
+		        agentUsed,
 		});
 	}
 
@@ -181,8 +185,8 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		this.requests.updateUsage(requestId, usage);
 	}
 
-	saveRequestPayload(id: string, data: unknown): void {
-		this.requests.savePayload(id, data);
+	saveRequestPayload(id: string, userId: string | null, data: unknown): void {
+		this.requests.savePayload(id, userId, data);
 	}
 
 	getRequestPayload(id: string): unknown | null {

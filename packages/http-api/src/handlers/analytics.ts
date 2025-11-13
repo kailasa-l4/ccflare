@@ -24,7 +24,11 @@ interface TotalsResult {
 }
 
 interface ActiveAccountsResult {
-	active_accounts: number;
+        active_accounts: number;
+}
+
+interface ActiveUsersResult {
+        active_users: number;
 }
 
 interface TokenBreakdownResult {
@@ -144,10 +148,19 @@ export function createAnalyticsHandler(context: APIContext) {
 				FROM requests r
 				WHERE ${whereClause}
 			`);
-			const activeAccounts = activeAccountsQuery.get(
-				NO_ACCOUNT_ID,
-				...queryParams,
-			) as ActiveAccountsResult;
+                        const activeAccounts = activeAccountsQuery.get(
+                                NO_ACCOUNT_ID,
+                                ...queryParams,
+                        ) as ActiveAccountsResult;
+
+                        const activeUsersQuery = db.prepare(`
+                                SELECT COUNT(DISTINCT user_id) as active_users
+                                FROM requests r
+                                WHERE ${whereClause} AND user_id IS NOT NULL
+                        `);
+                        const activeUsers = activeUsersQuery.get(
+                                ...queryParams,
+                        ) as ActiveUsersResult;
 
 			// Check if we need per-model time series
 			const includeModelBreakdown = params.get("modelBreakdown") === "true";
@@ -231,14 +244,35 @@ export function createAnalyticsHandler(context: APIContext) {
 				HAVING requests > 0
 				ORDER BY requests DESC
 			`);
-			const accountPerformance = accountPerfQuery.all(
-				NO_ACCOUNT_ID,
-				...queryParams,
-			) as Array<{
-				name: string;
-				requests: number;
-				success_rate: number;
-			}>;
+                        const accountPerformance = accountPerfQuery.all(
+                                NO_ACCOUNT_ID,
+                                ...queryParams,
+                        ) as Array<{
+                                name: string;
+                                requests: number;
+                                success_rate: number;
+                        }>;
+
+                        const userPerfQuery = db.prepare(`
+                                SELECT
+                                        user_id as userId,
+                                        COUNT(*) as requests,
+                                        SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) * 100.0 /
+                                                NULLIF(COUNT(*), 0) as success_rate
+                                FROM requests r
+                                WHERE ${whereClause} AND user_id IS NOT NULL
+                                GROUP BY user_id
+                                HAVING requests > 0
+                                ORDER BY requests DESC
+                                LIMIT 10
+                        `);
+                        const userPerformance = userPerfQuery.all(
+                                ...queryParams,
+                        ) as Array<{
+                                userId: string;
+                                requests: number;
+                                success_rate: number;
+                        }>;
 
 			// Get model performance metrics
 			const modelPerfQuery = db.prepare(`
@@ -395,15 +429,16 @@ export function createAnalyticsHandler(context: APIContext) {
 					bucket: bucket.displayName,
 					cumulative: isCumulative,
 				},
-				totals: {
-					requests: totals.total_requests || 0,
-					successRate: totals.success_rate || 0,
-					activeAccounts: activeAccounts.active_accounts || 0,
-					avgResponseTime: totals.avg_response_time || 0,
-					totalTokens: totals.total_tokens || 0,
-					totalCostUsd: totals.total_cost_usd || 0,
-					avgTokensPerSecond: totals.avg_tokens_per_second || null,
-				},
+                                totals: {
+                                        requests: totals.total_requests || 0,
+                                        successRate: totals.success_rate || 0,
+                                        activeAccounts: activeAccounts.active_accounts || 0,
+                                        activeUsers: activeUsers.active_users || 0,
+                                        avgResponseTime: totals.avg_response_time || 0,
+                                        totalTokens: totals.total_tokens || 0,
+                                        totalCostUsd: totals.total_cost_usd || 0,
+                                        avgTokensPerSecond: totals.avg_tokens_per_second || null,
+                                },
 				timeSeries: transformedTimeSeries,
 				tokenBreakdown: {
 					inputTokens: tokenBreakdown?.input_tokens || 0,
@@ -413,11 +448,16 @@ export function createAnalyticsHandler(context: APIContext) {
 					outputTokens: tokenBreakdown?.output_tokens || 0,
 				},
 				modelDistribution,
-				accountPerformance: accountPerformance.map((acc) => ({
-					name: acc.name,
-					requests: acc.requests,
-					successRate: acc.success_rate || 0,
-				})),
+                                accountPerformance: accountPerformance.map((acc) => ({
+                                        name: acc.name,
+                                        requests: acc.requests,
+                                        successRate: acc.success_rate || 0,
+                                })),
+                                userPerformance: userPerformance.map((user) => ({
+                                        userId: user.userId,
+                                        requests: user.requests,
+                                        successRate: user.success_rate || 0,
+                                })),
 				costByModel: costByModel.map((model) => ({
 					model: model.model,
 					costUsd: model.cost_usd || 0,

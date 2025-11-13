@@ -1,14 +1,15 @@
 import { EventEmitter } from "node:events";
 
 export type RequestStartEvt = {
-	type: "start";
-	id: string;
-	timestamp: number;
-	method: string;
-	path: string;
-	accountId: string | null;
-	statusCode: number;
-	agentUsed: string | null;
+        type: "start";
+        id: string;
+        timestamp: number;
+        method: string;
+        path: string;
+        accountId: string | null;
+        userId: string | null;
+        statusCode: number;
+        agentUsed: string | null;
 };
 
 export type RequestSummaryEvt = {

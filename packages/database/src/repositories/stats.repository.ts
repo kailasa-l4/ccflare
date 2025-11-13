@@ -5,16 +5,33 @@ import type { Database } from "bun:sqlite";
 import { NO_ACCOUNT_ID } from "@ccflare/types";
 
 export interface AccountStats {
-	name: string;
-	requestCount: number;
-	successRate: number;
-	totalRequests?: number;
+        name: string;
+        requestCount: number;
+        successRate: number;
+        totalRequests?: number;
+}
+
+export interface UserStats {
+        userId: string;
+        requestCount: number;
+        successRate: number;
+}
+
+export interface UserActivity {
+        id: string;
+        timestamp: number;
+        method: string;
+        path: string;
+        accountId: string | null;
+        statusCode: number | null;
+        success: boolean;
+        responseTimeMs: number | null;
 }
 
 export interface AggregatedStats {
-	totalRequests: number;
-	successfulRequests: number;
-	avgResponseTime: number;
+        totalRequests: number;
+        successfulRequests: number;
+        avgResponseTime: number;
 	totalTokens: number;
 	totalCostUsd: number;
 	inputTokens: number;
@@ -30,37 +47,59 @@ export class StatsRepository {
 	/**
 	 * Get aggregated statistics for all requests
 	 */
-	getAggregatedStats(): AggregatedStats {
-		const stats = this.db
-			.query(
-				`SELECT 
-					COUNT(*) as totalRequests,
-					SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successfulRequests,
-					AVG(response_time_ms) as avgResponseTime,
-					SUM(input_tokens) as inputTokens,
-					SUM(output_tokens) as outputTokens,
-					SUM(cache_creation_input_tokens) as cacheCreationInputTokens,
-					SUM(cache_read_input_tokens) as cacheReadInputTokens,
-					SUM(cost_usd) as totalCostUsd,
-					AVG(output_tokens_per_second) as avgTokensPerSecond
-				FROM requests`,
-			)
-			.get() as AggregatedStats;
+        private computeAggregatedStats(
+                whereClause?: string,
+                params: unknown[] = [],
+        ): AggregatedStats {
+                const clause = whereClause ? `WHERE ${whereClause}` : "";
+                const stats =
+                        (this.db
+                                .query(
+                                        `SELECT
+                                                COUNT(*) as totalRequests,
+                                                SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successfulRequests,
+                                                AVG(response_time_ms) as avgResponseTime,
+                                                SUM(input_tokens) as inputTokens,
+                                                SUM(output_tokens) as outputTokens,
+                                                SUM(cache_creation_input_tokens) as cacheCreationInputTokens,
+                                                SUM(cache_read_input_tokens) as cacheReadInputTokens,
+                                                SUM(cost_usd) as totalCostUsd,
+                                                AVG(output_tokens_per_second) as avgTokensPerSecond
+                                        FROM requests ${clause}`,
+                                )
+                                .get(...params) as
+                                | AggregatedStats
+                                | undefined) ?? {
+                                totalRequests: 0,
+                                successfulRequests: 0,
+                                avgResponseTime: 0,
+                                inputTokens: 0,
+                                outputTokens: 0,
+                                cacheCreationInputTokens: 0,
+                                cacheReadInputTokens: 0,
+                                totalTokens: 0,
+                                totalCostUsd: 0,
+                                avgTokensPerSecond: null,
+                        };
 
-		// Calculate total tokens
-		const totalTokens =
-			(stats.inputTokens || 0) +
-			(stats.outputTokens || 0) +
-			(stats.cacheCreationInputTokens || 0) +
-			(stats.cacheReadInputTokens || 0);
+                const totalTokens =
+                        (stats.inputTokens || 0) +
+                        (stats.outputTokens || 0) +
+                        (stats.cacheCreationInputTokens || 0) +
+                        (stats.cacheReadInputTokens || 0);
 
-		return {
-			...stats,
-			totalTokens,
-			avgResponseTime: stats.avgResponseTime || 0,
-			totalCostUsd: stats.totalCostUsd || 0,
-		};
-	}
+                return {
+                        ...stats,
+                        totalTokens,
+                        avgResponseTime: stats.avgResponseTime || 0,
+                        totalCostUsd: stats.totalCostUsd || 0,
+                        avgTokensPerSecond: stats.avgTokensPerSecond ?? null,
+                };
+        }
+
+        getAggregatedStats(): AggregatedStats {
+                return this.computeAggregatedStats();
+        }
 
 	/**
 	 * Get account statistics with success rates
@@ -149,12 +188,24 @@ export class StatsRepository {
 	/**
 	 * Get count of active accounts
 	 */
-	getActiveAccountCount(): number {
-		const result = this.db
-			.query("SELECT COUNT(*) as count FROM accounts WHERE request_count > 0")
-			.get() as { count: number };
-		return result.count;
-	}
+        getActiveAccountCount(): number {
+                const result = this.db
+                        .query("SELECT COUNT(*) as count FROM accounts WHERE request_count > 0")
+                        .get() as { count: number };
+                return result.count;
+        }
+
+        getActiveUserCount(): number {
+                const result = this.db
+                        .query(
+                                `SELECT COUNT(DISTINCT user_id) as count
+                                FROM requests
+                                WHERE user_id IS NOT NULL`,
+                        )
+                        .get() as { count: number | null } | undefined;
+
+                return result?.count ?? 0;
+        }
 
 	/**
 	 * Get recent errors (already exists in request.repository, but adding for completeness)
@@ -177,10 +228,10 @@ export class StatsRepository {
 	/**
 	 * Get top models by usage
 	 */
-	getTopModels(
-		limit = 5,
-	): Array<{ model: string; count: number; percentage: number }> {
-		const models = this.db
+        getTopModels(
+                limit = 5,
+        ): Array<{ model: string; count: number; percentage: number }> {
+                const models = this.db
 			.query(
 				`WITH model_counts AS (
 					SELECT 
@@ -207,6 +258,82 @@ export class StatsRepository {
 			percentage: number;
 		}>;
 
-		return models;
-	}
+                return models;
+        }
+
+        getUserStats(limit = 10): UserStats[] {
+                const rows = this.db
+                        .query(
+                                `SELECT
+                                        user_id as userId,
+                                        COUNT(*) as requestCount,
+                                        SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successful
+                                FROM requests
+                                WHERE user_id IS NOT NULL
+                                GROUP BY user_id
+                                HAVING requestCount > 0
+                                ORDER BY requestCount DESC
+                                LIMIT ?`,
+                        )
+                        .all(limit) as Array<{
+                        userId: string;
+                        requestCount: number;
+                        successful: number;
+                }>;
+
+                return rows.map((row) => ({
+                        userId: row.userId,
+                        requestCount: row.requestCount,
+                        successRate:
+                                row.requestCount > 0
+                                        ? Math.round((row.successful / row.requestCount) * 100)
+                                        : 0,
+                }));
+        }
+
+        getUserTotals(userId: string): AggregatedStats {
+                if (!userId) {
+                        return this.computeAggregatedStats("1 = 0");
+                }
+
+                return this.computeAggregatedStats("user_id = ?", [userId]);
+        }
+
+        getUserRecentActivity(userId: string, limit = 20): UserActivity[] {
+                if (!userId) {
+                        return [];
+                }
+
+                const rows = this.db
+                        .query(
+                                `SELECT
+                                        id,
+                                        timestamp,
+                                        method,
+                                        path,
+                                        account_used as accountId,
+                                        status_code as statusCode,
+                                        success,
+                                        response_time_ms as responseTimeMs
+                                FROM requests
+                                WHERE user_id = ?
+                                ORDER BY timestamp DESC
+                                LIMIT ?`,
+                        )
+                        .all(userId, limit) as Array<{
+                        id: string;
+                        timestamp: number;
+                        method: string;
+                        path: string;
+                        accountId: string | null;
+                        statusCode: number | null;
+                        success: 0 | 1;
+                        responseTimeMs: number | null;
+                }>;
+
+                return rows.map((row) => ({
+                        ...row,
+                        success: row.success === 1,
+                }));
+        }
 }
