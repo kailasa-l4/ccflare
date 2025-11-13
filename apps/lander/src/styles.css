@@ -175,11 +175,108 @@ body {
 	box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.6);
 }
 
-.hero-screenshot-wrapper img {
-	width: 100%;
-	height: auto;
-	display: block;
+.hero-screenshot-placeholder {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+	background: radial-gradient(circle at top left, rgba(243, 128, 32, 0.15), transparent 65%),
+			linear-gradient(135deg, rgba(40, 44, 56, 0.95), rgba(22, 24, 32, 0.95));
+	padding: 2.75rem;
+	min-height: 20rem;
 }
+
+.placeholder-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 0.95rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: rgba(255, 255, 255, 0.75);
+}
+
+.placeholder-title {
+	font-weight: 600;
+	color: var(--foreground);
+	letter-spacing: 0.04em;
+}
+
+.placeholder-status {
+	padding: 0.25rem 0.75rem;
+	border-radius: 999px;
+	background: rgba(243, 128, 32, 0.15);
+	color: rgba(243, 128, 32, 0.85);
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+
+.placeholder-panels {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.25rem;
+}
+
+.placeholder-panel {
+	padding: 1.25rem;
+	border-radius: calc(var(--radius) * 1.2);
+	background: rgba(20, 22, 30, 0.9);
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.panel-label {
+	font-size: 0.75rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: rgba(255, 255, 255, 0.55);
+}
+
+.panel-body {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+}
+
+.panel-line {
+	display: block;
+	height: 0.6rem;
+	border-radius: 999px;
+	background: linear-gradient(90deg, rgba(243, 128, 32, 0.55), rgba(243, 128, 32, 0.05));
+}
+
+.panel-line.short {
+	width: 60%;
+	align-self: flex-start;
+}
+
+.placeholder-footer {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+
+.footer-chip {
+	padding: 0.4rem 0.9rem;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.06);
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: rgba(255, 255, 255, 0.7);
+	text-transform: uppercase;
+}
+
+.hero-screenshot-caption {
+	margin-top: 1rem;
+	font-size: 0.85rem;
+	color: rgba(255, 255, 255, 0.6);
+	text-align: center;
+}
+
 
 .hero-screenshot-glow {
 	position: absolute;
