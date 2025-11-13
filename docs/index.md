@@ -33,6 +33,12 @@ When working with Claude API at scale, rate limits can become a significant bott
 - **Request Tracking**: Complete history with token usage and costs
 - **Performance Metrics**: Response times, success rates, and error tracking
 
+### 🔐 Authentication & Roles
+- **Role-Based Access**: Built-in login flow separates administrator and user experiences
+- **Personal Usage Views**: Dedicated "My Usage" tab scoped to individual sessions and token consumption
+- **Admin Controls**: Manage accounts, allowances, and user status directly from the dashboard
+- **Login-First Overview**: The refreshed landing page highlights the authentication gateway and role-aware navigation so new users understand the flow immediately.
+
 ### 🛠️ Developer Experience
 - **Zero Config Proxy**: Drop-in replacement for Claude API
 - **CLI Management**: Add, remove, and manage accounts easily
@@ -125,6 +131,7 @@ export ANTHROPIC_BASE_URL=http://localhost:8080
 ### 5. Monitor Your Usage
 
 - **Web Dashboard**: Open [http://localhost:8080/dashboard](http://localhost:8080/dashboard) for real-time analytics
+- **Login First**: Sign in with your dashboard credentials to unlock analytics and administration tabs
 - **Terminal UI**: Use the interactive TUI started with `bun run ccflare`
 - **CLI**: Check status with `bun run apps/tui/src/main.ts --list`
 
