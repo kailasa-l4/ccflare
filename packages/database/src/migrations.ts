@@ -82,14 +82,70 @@ export function ensureSchema(db: Database): void {
 		`CREATE INDEX IF NOT EXISTS idx_oauth_sessions_expires ON oauth_sessions(expires_at)`,
 	);
 
-	// Create agent_preferences table for storing user-defined agent settings
-	db.run(`
-		CREATE TABLE IF NOT EXISTS agent_preferences (
-			agent_id TEXT PRIMARY KEY,
-			model TEXT NOT NULL,
-			updated_at INTEGER NOT NULL
-		)
-	`);
+        // Create agent_preferences table for storing user-defined agent settings
+        db.run(`
+                CREATE TABLE IF NOT EXISTS agent_preferences (
+                        agent_id TEXT PRIMARY KEY,
+                        model TEXT NOT NULL,
+                        updated_at INTEGER NOT NULL
+                )
+        `);
+
+        // Create users table for authentication and authorization
+        db.run(`
+                CREATE TABLE IF NOT EXISTS users (
+                        id TEXT PRIMARY KEY,
+                        username TEXT NOT NULL UNIQUE,
+                        password_hash TEXT NOT NULL,
+                        role TEXT NOT NULL,
+                        active INTEGER DEFAULT 1,
+                        allowed_models TEXT,
+                        rate_limit_settings TEXT,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL,
+                        last_login_at INTEGER
+                )
+        `);
+
+        // Create user sessions table for persistent logins
+        db.run(`
+                CREATE TABLE IF NOT EXISTS user_sessions (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        token_hash TEXT NOT NULL UNIQUE,
+                        created_at INTEGER NOT NULL,
+                        expires_at INTEGER NOT NULL,
+                        last_active_at INTEGER,
+                        metadata TEXT,
+                        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                )
+        `);
+
+        db.run(
+                `CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON user_sessions(user_id)`,
+        );
+        db.run(
+                `CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at)`,
+        );
+
+        // Create optional user API tokens table for programmatic access
+        db.run(`
+                CREATE TABLE IF NOT EXISTS user_api_tokens (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        token_hash TEXT NOT NULL UNIQUE,
+                        created_at INTEGER NOT NULL,
+                        expires_at INTEGER,
+                        last_used_at INTEGER,
+                        scopes TEXT,
+                        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                )
+        `);
+
+        db.run(
+                `CREATE INDEX IF NOT EXISTS idx_user_api_tokens_user_id ON user_api_tokens(user_id)`,
+        );
 }
 
 export function runMigrations(db: Database): void {

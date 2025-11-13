@@ -1,14 +1,17 @@
 import { dirname } from "node:path";
 import { Config, type RuntimeConfig } from "@ccflare/config";
 import {
-	CACHE,
-	DEFAULT_STRATEGY,
-	HTTP_STATUS,
-	NETWORK,
-	registerDisposable,
-	setPricingLogger,
-	shutdown,
-	TIME_CONSTANTS,
+        CACHE,
+        DEFAULT_STRATEGY,
+        HTTP_STATUS,
+        NETWORK,
+        registerDisposable,
+        setPricingLogger,
+        shutdown,
+        TIME_CONSTANTS,
+        hashToken,
+        SESSION_RENEW_THRESHOLD_MS,
+        SESSION_TTL_MS,
 } from "@ccflare/core";
 import { container, SERVICE_KEYS } from "@ccflare/core-di";
 // Import React dashboard assets
@@ -16,16 +19,23 @@ import dashboardManifest from "@ccflare/dashboard-web/dist/manifest.json";
 import type { DatabaseOperations } from "@ccflare/database";
 import { AsyncDbWriter, DatabaseFactory } from "@ccflare/database";
 import { APIRouter } from "@ccflare/http-api";
+import {
+        clearSessionCookie,
+        createSessionCookie,
+        parseCookies,
+        SESSION_COOKIE_NAME,
+} from "@ccflare/http-common";
 import { SessionStrategy } from "@ccflare/load-balancer";
 import { Logger } from "@ccflare/logger";
 import { getProvider } from "@ccflare/providers";
 import {
-	getUsageWorker,
+        getUsageWorker,
 	handleProxy,
 	type ProxyContext,
 	terminateUsageWorker,
 } from "@ccflare/proxy";
 import { serve } from "bun";
+import { toAuthenticatedUser, type RequestAuthContext } from "@ccflare/types";
 
 // Helper function to resolve dashboard assets with fallback
 function resolveDashboardAsset(assetPath: string): string | null {
@@ -50,9 +60,9 @@ function resolveDashboardAsset(assetPath: string): string | null {
 
 // Helper function to serve dashboard files with proper headers
 function serveDashboardFile(
-	assetPath: string,
-	contentType?: string,
-	cacheControl?: string,
+        assetPath: string,
+        contentType?: string,
+        cacheControl?: string,
 ): Response {
 	const fullPath = resolveDashboardAsset(assetPath);
 	if (!fullPath) {
@@ -75,6 +85,89 @@ function serveDashboardFile(
 			"Cache-Control": cacheControl || CACHE.CACHE_CONTROL_NO_CACHE,
 		},
 	});
+}
+
+interface AuthResult {
+        context: RequestAuthContext;
+        setCookie?: string;
+}
+
+async function authenticateRequest(
+        req: Request,
+        dbOps: DatabaseOperations,
+): Promise<AuthResult> {
+        const context: RequestAuthContext = {
+                user: null,
+                session: null,
+                apiToken: null,
+                tokenType: null,
+        };
+        let setCookie: string | undefined;
+
+        const authHeader = req.headers.get("authorization");
+        if (authHeader?.startsWith("Bearer ")) {
+                const rawToken = authHeader.slice(7).trim();
+                if (rawToken) {
+                        const tokenHash = hashToken(rawToken);
+                        const apiToken = dbOps.getUserApiTokenByHash(tokenHash);
+                        const now = Date.now();
+                        if (apiToken && (!apiToken.expires_at || apiToken.expires_at > now)) {
+                                const user = dbOps.getUserById(apiToken.user_id);
+                                if (user && user.active) {
+                                        context.user = toAuthenticatedUser(user);
+                                        context.apiToken = apiToken;
+                                        context.tokenType = "api";
+                                        dbOps.touchUserApiToken(apiToken.id);
+                                        return { context };
+                                }
+                        }
+                }
+        }
+
+        const cookies = parseCookies(req.headers.get("cookie"));
+        const rawSessionToken = cookies[SESSION_COOKIE_NAME];
+        if (!rawSessionToken) {
+                return { context };
+        }
+
+        const tokenHash = hashToken(rawSessionToken);
+        const session = dbOps.getUserSessionByTokenHash(tokenHash);
+        const now = Date.now();
+
+        if (!session) {
+                setCookie = clearSessionCookie();
+                return { context, setCookie };
+        }
+
+        if (session.expires_at <= now) {
+                dbOps.deleteUserSession(session.id);
+                setCookie = clearSessionCookie();
+                return { context, setCookie };
+        }
+
+        const user = dbOps.getUserById(session.user_id);
+        if (!user || !user.active) {
+                dbOps.deleteUserSession(session.id);
+                setCookie = clearSessionCookie();
+                return { context, setCookie };
+        }
+
+        const renew = session.expires_at - now < SESSION_RENEW_THRESHOLD_MS;
+        const newExpiresAt = renew ? now + SESSION_TTL_MS : session.expires_at;
+        dbOps.touchUserSession(session.id, now, newExpiresAt);
+
+        context.user = toAuthenticatedUser(user);
+        context.session = { ...session, expires_at: newExpiresAt, last_active_at: now };
+        context.tokenType = "session";
+
+        if (renew) {
+                setCookie = createSessionCookie(rawSessionToken, {
+                        ttlMs: SESSION_TTL_MS,
+                        secure: process.env.NODE_ENV !== "development",
+                });
+        }
+
+        return { context, setCookie };
 }
 
 // Module-level server instance
@@ -218,40 +311,58 @@ export default function startServer(options?: {
 	serverInstance = serve({
 		port: runtime.port,
 		idleTimeout: NETWORK.IDLE_TIMEOUT_MAX, // Max allowed by Bun
-		async fetch(req) {
-			const url = new URL(req.url);
+                async fetch(req) {
+                        const url = new URL(req.url);
+                        const authResult = await authenticateRequest(req, dbOps);
+                        const authContext = authResult.context;
 
-			// Try API routes first
-			const apiResponse = await apiRouter.handleRequest(url, req);
-			if (apiResponse) {
-				return apiResponse;
-			}
+                        // Try API routes first
+                        const apiResponse = await apiRouter.handleRequest(url, req, authContext);
+                        if (apiResponse) {
+                                if (authResult.setCookie) {
+                                        const response = new Response(apiResponse.body, apiResponse);
+                                        response.headers.append("Set-Cookie", authResult.setCookie);
+                                        return response;
+                                }
+                                return apiResponse;
+                        }
 
-			// Dashboard routes (only if enabled)
-			if (withDashboard) {
-				// Serve dashboard static assets
-				if ((dashboardManifest as Record<string, string>)[url.pathname]) {
-					return serveDashboardFile(
-						url.pathname,
-						undefined,
-						CACHE.CACHE_CONTROL_STATIC,
-					);
-				}
+                        // Dashboard routes (only if enabled)
+                        if (withDashboard) {
+                                // Serve dashboard static assets
+                                if ((dashboardManifest as Record<string, string>)[url.pathname]) {
+                                        const response = serveDashboardFile(
+                                                url.pathname,
+                                                undefined,
+                                                CACHE.CACHE_CONTROL_STATIC,
+                                        );
+                                        if (authResult.setCookie) {
+                                                response.headers.append("Set-Cookie", authResult.setCookie);
+                                        }
+                                        return response;
+                                }
 
-				// For all non-API routes, serve the dashboard index.html (client-side routing)
-				// This allows React Router to handle all dashboard routes without maintaining a list
-				if (
-					!url.pathname.startsWith("/api/") &&
-					!url.pathname.startsWith("/v1/")
-				) {
-					return serveDashboardFile("/index.html", "text/html");
-				}
-			}
+                                // For all non-API routes, serve the dashboard index.html (client-side routing)
+                                // This allows React Router to handle all dashboard routes without maintaining a list
+                                if (
+                                        !url.pathname.startsWith("/api/") &&
+                                        !url.pathname.startsWith("/v1/")
+                                ) {
+                                        const response = serveDashboardFile(
+                                                "/index.html",
+                                                "text/html",
+                                        );
+                                        if (authResult.setCookie) {
+                                                response.headers.append("Set-Cookie", authResult.setCookie);
+                                        }
+                                        return response;
+                                }
+                        }
 
-			// All other paths go to proxy
-			return handleProxy(req, url, proxyContext);
-		},
-	});
+                        // All other paths go to proxy
+                        return handleProxy(req, url, proxyContext);
+                },
+        });
 
 	// Log server startup
 	console.log(`

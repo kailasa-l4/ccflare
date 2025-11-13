@@ -2,18 +2,39 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Disposable } from "@ccflare/core";
-import type { Account, StrategyStore } from "@ccflare/types";
+import type {
+        Account,
+        User,
+        UserApiToken,
+        UserRateLimitSettings,
+        UserRole,
+        UserSession,
+        StrategyStore,
+} from "@ccflare/types";
 import { ensureSchema, runMigrations } from "./migrations";
 import { resolveDbPath } from "./paths";
 import { AccountRepository } from "./repositories/account.repository";
 import { AgentPreferenceRepository } from "./repositories/agent-preference.repository";
 import { OAuthRepository } from "./repositories/oauth.repository";
 import {
-	type RequestData,
-	RequestRepository,
+        type RequestData,
+        RequestRepository,
 } from "./repositories/request.repository";
 import { StatsRepository } from "./repositories/stats.repository";
 import { StrategyRepository } from "./repositories/strategy.repository";
+import {
+        type CreateApiTokenInput,
+        UserApiTokenRepository,
+} from "./repositories/user-api-token.repository";
+import {
+        type CreateSessionInput,
+        UserSessionRepository,
+} from "./repositories/user-session.repository";
+import {
+        type CreateUserInput,
+        type UpdateUserInput,
+        UserRepository,
+} from "./repositories/user.repository";
 
 export interface RuntimeConfig {
 	sessionDurationMs?: number;
@@ -30,10 +51,13 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 	// Repositories
 	private accounts: AccountRepository;
 	private requests: RequestRepository;
-	private oauth: OAuthRepository;
-	private strategy: StrategyRepository;
-	private stats: StatsRepository;
-	private agentPreferences: AgentPreferenceRepository;
+        private oauth: OAuthRepository;
+        private strategy: StrategyRepository;
+        private stats: StatsRepository;
+        private agentPreferences: AgentPreferenceRepository;
+        private users: UserRepository;
+        private userSessions: UserSessionRepository;
+        private userApiTokens: UserApiTokenRepository;
 
 	constructor(dbPath?: string) {
 		const resolvedPath = dbPath ?? resolveDbPath();
@@ -57,8 +81,11 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		this.requests = new RequestRepository(this.db);
 		this.oauth = new OAuthRepository(this.db);
 		this.strategy = new StrategyRepository(this.db);
-		this.stats = new StatsRepository(this.db);
-		this.agentPreferences = new AgentPreferenceRepository(this.db);
+                this.stats = new StatsRepository(this.db);
+                this.agentPreferences = new AgentPreferenceRepository(this.db);
+                this.users = new UserRepository(this.db);
+                this.userSessions = new UserSessionRepository(this.db);
+                this.userApiTokens = new UserApiTokenRepository(this.db);
 	}
 
 	setRuntimeConfig(runtime: RuntimeConfig): void {
@@ -338,22 +365,111 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		return this.agentPreferences.getAllPreferences();
 	}
 
-	setAgentPreference(agentId: string, model: string): void {
-		this.agentPreferences.setPreference(agentId, model);
-	}
+        setAgentPreference(agentId: string, model: string): void {
+                this.agentPreferences.setPreference(agentId, model);
+        }
 
-	deleteAgentPreference(agentId: string): boolean {
-		return this.agentPreferences.deletePreference(agentId);
-	}
+        deleteAgentPreference(agentId: string): boolean {
+                return this.agentPreferences.deletePreference(agentId);
+        }
 
-	setBulkAgentPreferences(agentIds: string[], model: string): void {
-		this.agentPreferences.setBulkPreferences(agentIds, model);
-	}
+        setBulkAgentPreferences(agentIds: string[], model: string): void {
+                this.agentPreferences.setBulkPreferences(agentIds, model);
+        }
 
-	close(): void {
-		// Ensure all write operations are flushed before closing
-		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-		this.db.close();
+        // User operations
+        createUser(input: CreateUserInput): User {
+                return this.users.create(input);
+        }
+
+        updateUser(userId: string, updates: UpdateUserInput): User | null {
+                return this.users.update(userId, updates);
+        }
+
+        deleteUser(userId: string): void {
+                this.users.delete(userId);
+                this.userSessions.deleteByUser(userId);
+                this.userApiTokens.deleteByUser(userId);
+        }
+
+        listUsers(): User[] {
+                return this.users.list();
+        }
+
+        getUserById(userId: string): User | null {
+                return this.users.findById(userId);
+        }
+
+        getUserByUsername(username: string): User | null {
+                return this.users.findByUsername(username);
+        }
+
+        setUserPassword(userId: string, passwordHash: string): void {
+                this.users.updatePassword(userId, passwordHash);
+        }
+
+        setUserActive(userId: string, active: boolean): void {
+                this.users.setActive(userId, active);
+        }
+
+        recordUserLogin(userId: string): void {
+                this.users.recordLogin(userId);
+        }
+
+        // Session operations
+        createUserSession(input: CreateSessionInput): UserSession {
+                return this.userSessions.create(input);
+        }
+
+        getUserSessionByTokenHash(tokenHash: string): UserSession | null {
+                return this.userSessions.findByTokenHash(tokenHash);
+        }
+
+        getUserSessionById(sessionId: string): UserSession | null {
+                return this.userSessions.findById(sessionId);
+        }
+
+        touchUserSession(sessionId: string, lastActive: number, expiresAt?: number): void {
+                this.userSessions.touch(sessionId, lastActive, expiresAt);
+        }
+
+        deleteUserSession(sessionId: string): void {
+                this.userSessions.deleteById(sessionId);
+        }
+
+        deleteUserSessionsForUser(userId: string): void {
+                this.userSessions.deleteByUser(userId);
+        }
+
+        cleanupExpiredUserSessions(now = Date.now()): number {
+                return this.userSessions.deleteExpired(now);
+        }
+
+        // API token operations
+        createUserApiToken(input: CreateApiTokenInput): UserApiToken {
+                return this.userApiTokens.create(input);
+        }
+
+        getUserApiTokenByHash(tokenHash: string): UserApiToken | null {
+                return this.userApiTokens.findByHash(tokenHash);
+        }
+
+        listUserApiTokens(userId: string): UserApiToken[] {
+                return this.userApiTokens.listByUser(userId);
+        }
+
+        touchUserApiToken(id: string): void {
+                this.userApiTokens.touch(id, Date.now());
+        }
+
+        deleteUserApiToken(id: string): void {
+                this.userApiTokens.delete(id);
+        }
+
+        close(): void {
+                // Ensure all write operations are flushed before closing
+                this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+                this.db.close();
 	}
 
 	dispose(): void {

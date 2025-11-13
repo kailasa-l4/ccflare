@@ -9,7 +9,7 @@
 	"scripts": {
 		"typecheck": "bunx tsc --noEmit"
 	},
-	"dependencies": {
-		"@ccflare/types": "workspace:*"
-	}
+        "dependencies": {
+                "@ccflare/types": "workspace:*"
+        }
 }
