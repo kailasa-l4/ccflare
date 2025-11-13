@@ -83,13 +83,40 @@ export function ensureSchema(db: Database): void {
 	);
 
 	// Create agent_preferences table for storing user-defined agent settings
-	db.run(`
-		CREATE TABLE IF NOT EXISTS agent_preferences (
-			agent_id TEXT PRIMARY KEY,
-			model TEXT NOT NULL,
-			updated_at INTEGER NOT NULL
-		)
-	`);
+        db.run(`
+                CREATE TABLE IF NOT EXISTS agent_preferences (
+                        agent_id TEXT PRIMARY KEY,
+                        model TEXT NOT NULL,
+                        updated_at INTEGER NOT NULL
+                )
+        `);
+
+        // Create users table for storing API keys, usage, and rate limits
+        db.run(`
+                CREATE TABLE IF NOT EXISTS users (
+                        id TEXT PRIMARY KEY,
+                        name TEXT,
+                        api_key TEXT UNIQUE NOT NULL,
+                        disabled INTEGER DEFAULT 0,
+                        allowed_models TEXT,
+                        total_requests INTEGER DEFAULT 0,
+                        total_success INTEGER DEFAULT 0,
+                        total_failures INTEGER DEFAULT 0,
+                        total_prompt_tokens INTEGER DEFAULT 0,
+                        total_completion_tokens INTEGER DEFAULT 0,
+                        last_request_at INTEGER,
+                        rate_limit_window_start INTEGER,
+                        rate_limit_window_count INTEGER DEFAULT 0,
+                        rate_limit_window_limit INTEGER,
+                        rate_limit_window_duration_ms INTEGER,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                )
+        `);
+
+        db.run(
+                `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_api_key ON users(api_key)`,
+        );
 }
 
 export function runMigrations(db: Database): void {
@@ -260,13 +287,51 @@ export function runMigrations(db: Database): void {
 	}
 
 	// Add output_tokens_per_second column if it doesn't exist
-	if (!requestsColumnNames.includes("output_tokens_per_second")) {
-		db.prepare(
-			"ALTER TABLE requests ADD COLUMN output_tokens_per_second REAL",
-		).run();
-		log.info("Added output_tokens_per_second column to requests table");
-	}
+        if (!requestsColumnNames.includes("output_tokens_per_second")) {
+                db.prepare(
+                        "ALTER TABLE requests ADD COLUMN output_tokens_per_second REAL",
+                ).run();
+                log.info("Added output_tokens_per_second column to requests table");
+        }
 
-	// Add performance indexes
-	addPerformanceIndexes(db);
+        // Ensure users table has new columns for rate limiting and usage
+        const usersInfo = db
+                .prepare("PRAGMA table_info(users)")
+                .all() as Array<{
+                name: string;
+        }>;
+
+        const userColumnNames = usersInfo.map((col) => col.name);
+
+        const userColumns: Array<[string, string]> = [
+                ["name", "TEXT"],
+                ["disabled", "INTEGER DEFAULT 0"],
+                ["allowed_models", "TEXT"],
+                ["total_requests", "INTEGER DEFAULT 0"],
+                ["total_success", "INTEGER DEFAULT 0"],
+                ["total_failures", "INTEGER DEFAULT 0"],
+                ["total_prompt_tokens", "INTEGER DEFAULT 0"],
+                ["total_completion_tokens", "INTEGER DEFAULT 0"],
+                ["last_request_at", "INTEGER"],
+                ["rate_limit_window_start", "INTEGER"],
+                ["rate_limit_window_count", "INTEGER DEFAULT 0"],
+                ["rate_limit_window_limit", "INTEGER"],
+                ["rate_limit_window_duration_ms", "INTEGER"],
+                ["created_at", "INTEGER"],
+                ["updated_at", "INTEGER"],
+        ];
+
+        for (const [column, definition] of userColumns) {
+                if (!userColumnNames.includes(column)) {
+                        db.prepare(`ALTER TABLE users ADD COLUMN ${column} ${definition}`).run();
+                        log.info(`Added ${column} column to users table`);
+                }
+        }
+
+        db.run(
+                `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_api_key ON users(api_key)`,
+        );
+
+        // Add performance indexes
+        addPerformanceIndexes(db);
 }

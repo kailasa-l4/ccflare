@@ -2,7 +2,14 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Disposable } from "@ccflare/core";
-import type { Account, StrategyStore } from "@ccflare/types";
+import type {
+        Account,
+        ProxyAuthContext,
+        StrategyStore,
+        User,
+        UserRateLimitResult,
+        UserUsageUpdate,
+} from "@ccflare/types";
 import { ensureSchema, runMigrations } from "./migrations";
 import { resolveDbPath } from "./paths";
 import { AccountRepository } from "./repositories/account.repository";
@@ -14,6 +21,7 @@ import {
 } from "./repositories/request.repository";
 import { StatsRepository } from "./repositories/stats.repository";
 import { StrategyRepository } from "./repositories/strategy.repository";
+import { UserRepository } from "./repositories/user.repository";
 
 export interface RuntimeConfig {
 	sessionDurationMs?: number;
@@ -32,8 +40,9 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 	private requests: RequestRepository;
 	private oauth: OAuthRepository;
 	private strategy: StrategyRepository;
-	private stats: StatsRepository;
-	private agentPreferences: AgentPreferenceRepository;
+        private stats: StatsRepository;
+        private agentPreferences: AgentPreferenceRepository;
+        private users: UserRepository;
 
 	constructor(dbPath?: string) {
 		const resolvedPath = dbPath ?? resolveDbPath();
@@ -57,8 +66,9 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		this.requests = new RequestRepository(this.db);
 		this.oauth = new OAuthRepository(this.db);
 		this.strategy = new StrategyRepository(this.db);
-		this.stats = new StatsRepository(this.db);
-		this.agentPreferences = new AgentPreferenceRepository(this.db);
+                this.stats = new StatsRepository(this.db);
+                this.agentPreferences = new AgentPreferenceRepository(this.db);
+                this.users = new UserRepository(this.db);
 	}
 
 	setRuntimeConfig(runtime: RuntimeConfig): void {
@@ -346,9 +356,30 @@ export class DatabaseOperations implements StrategyStore, Disposable {
 		return this.agentPreferences.deletePreference(agentId);
 	}
 
-	setBulkAgentPreferences(agentIds: string[], model: string): void {
-		this.agentPreferences.setBulkPreferences(agentIds, model);
-	}
+        setBulkAgentPreferences(agentIds: string[], model: string): void {
+                this.agentPreferences.setBulkPreferences(agentIds, model);
+        }
+
+        // User operations
+        getUserById(userId: string): User | null {
+                return this.users.findById(userId);
+        }
+
+        getUserByApiKey(apiKey: string): User | null {
+                return this.users.findByApiKey(apiKey);
+        }
+
+        getAuthContextForApiKey(apiKey: string): ProxyAuthContext | null {
+                return this.users.getAuthContext(apiKey);
+        }
+
+        recordUserUsage(userId: string, usage: UserUsageUpdate): void {
+                this.users.recordUsage(userId, usage);
+        }
+
+        consumeUserRateLimit(userId: string, timestamp: number): UserRateLimitResult {
+                return this.users.consumeRateLimitSlot(userId, timestamp);
+        }
 
 	close(): void {
 		// Ensure all write operations are flushed before closing

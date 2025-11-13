@@ -1,16 +1,22 @@
 import type { RuntimeConfig } from "@ccflare/config";
 import type { AsyncDbWriter, DatabaseOperations } from "@ccflare/database";
 import type { Provider } from "@ccflare/providers";
-import type { LoadBalancingStrategy } from "@ccflare/types";
+import type {
+        LoadBalancingStrategy,
+        ProxyAuthContext,
+        User,
+} from "@ccflare/types";
 
 export interface ProxyContext {
-	strategy: LoadBalancingStrategy;
-	dbOps: DatabaseOperations;
-	runtime: RuntimeConfig;
-	provider: Provider;
-	refreshInFlight: Map<string, Promise<string>>;
-	asyncWriter: AsyncDbWriter;
-	usageWorker: Worker;
+        strategy: LoadBalancingStrategy;
+        dbOps: DatabaseOperations;
+        runtime: RuntimeConfig;
+        provider: Provider;
+        refreshInFlight: Map<string, Promise<string>>;
+        asyncWriter: AsyncDbWriter;
+        usageWorker: Worker;
+        auth?: ProxyAuthContext | null;
+        currentUser?: User | null;
 }
 
 /** Error messages used throughout the proxy module */

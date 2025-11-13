@@ -46,22 +46,23 @@ export async function proxyUnauthenticated(
 			!!req.body,
 		);
 
-		return forwardToClient(
-			{
-				requestId: requestMeta.id,
-				method: req.method,
-				path: url.pathname,
-				account: null,
-				requestHeaders: req.headers,
-				requestBody: requestBodyBuffer,
-				response,
-				timestamp: requestMeta.timestamp,
-				retryAttempt: 0,
-				failoverAttempts: 0,
-				agentUsed: requestMeta.agentUsed,
-			},
-			ctx,
-		);
+                return forwardToClient(
+                        {
+                                requestId: requestMeta.id,
+                                method: req.method,
+                                path: url.pathname,
+                                account: null,
+                                requestHeaders: req.headers,
+                                requestBody: requestBodyBuffer,
+                                response,
+                                timestamp: requestMeta.timestamp,
+                                retryAttempt: 0,
+                                failoverAttempts: 0,
+                                agentUsed: requestMeta.agentUsed,
+                                userId: requestMeta.userId || null,
+                        },
+                        ctx,
+                );
 	} catch (error) {
 		logError(error, log);
 		throw new ProviderError(
@@ -112,7 +113,7 @@ export async function proxyWithAccount(
 		const targetUrl = ctx.provider.buildUrl(url.pathname, url.search);
 
 		// Make the request
-		const response = await makeProxyRequest(
+                const response = await makeProxyRequest(
 			targetUrl,
 			req.method,
 			headers,
@@ -127,22 +128,23 @@ export async function proxyWithAccount(
 		}
 
 		// Forward response to client
-		return forwardToClient(
-			{
-				requestId: requestMeta.id,
-				method: req.method,
-				path: url.pathname,
-				account,
-				requestHeaders: req.headers,
-				requestBody: requestBodyBuffer,
-				response,
-				timestamp: requestMeta.timestamp,
-				retryAttempt: 0,
-				failoverAttempts,
-				agentUsed: requestMeta.agentUsed,
-			},
-			ctx,
-		);
+                return forwardToClient(
+                        {
+                                requestId: requestMeta.id,
+                                method: req.method,
+                                path: url.pathname,
+                                account,
+                                requestHeaders: req.headers,
+                                requestBody: requestBodyBuffer,
+                                response,
+                                timestamp: requestMeta.timestamp,
+                                retryAttempt: 0,
+                                failoverAttempts,
+                                agentUsed: requestMeta.agentUsed,
+                                userId: requestMeta.userId || null,
+                        },
+                        ctx,
+                );
 	} catch (err) {
 		handleProxyError(err, account, log);
 		return null;

@@ -50,27 +50,28 @@ export interface Request {
 
 // API response type
 export interface RequestResponse {
-	id: string;
-	timestamp: string;
-	method: string;
-	path: string;
-	accountUsed: string | null;
-	statusCode: number | null;
-	success: boolean;
-	errorMessage: string | null;
-	responseTimeMs: number | null;
-	failoverAttempts: number;
-	model?: string;
-	promptTokens?: number;
-	completionTokens?: number;
-	totalTokens?: number;
-	inputTokens?: number;
-	cacheReadInputTokens?: number;
-	cacheCreationInputTokens?: number;
-	outputTokens?: number;
-	costUsd?: number;
-	agentUsed?: string;
-	tokensPerSecond?: number;
+        id: string;
+        timestamp: string;
+        method: string;
+        path: string;
+        accountUsed: string | null;
+        statusCode: number | null;
+        success: boolean;
+        errorMessage: string | null;
+        responseTimeMs: number | null;
+        failoverAttempts: number;
+        model?: string;
+        promptTokens?: number;
+        completionTokens?: number;
+        totalTokens?: number;
+        inputTokens?: number;
+        cacheReadInputTokens?: number;
+        cacheCreationInputTokens?: number;
+        outputTokens?: number;
+        costUsd?: number;
+        agentUsed?: string;
+        tokensPerSecond?: number;
+        userId?: string | null;
 }
 
 // Detailed request with payload
@@ -86,19 +87,20 @@ export interface RequestPayload {
 		body: string | null;
 	} | null;
 	error?: string;
-	meta: {
-		accountId?: string;
-		accountName?: string;
-		retry?: number;
-		timestamp: number;
-		success?: boolean;
-		rateLimited?: boolean;
-		accountsAttempted?: number;
-		pending?: boolean;
-		path?: string;
-		method?: string;
-		agentUsed?: string;
-	};
+                meta: {
+                        accountId?: string;
+                        accountName?: string;
+                        retry?: number;
+                        timestamp: number;
+                        success?: boolean;
+                        rateLimited?: boolean;
+                        accountsAttempted?: number;
+                        pending?: boolean;
+                        path?: string;
+                        method?: string;
+                        agentUsed?: string;
+                        userId?: string | null;
+                };
 }
 
 // Type mappers

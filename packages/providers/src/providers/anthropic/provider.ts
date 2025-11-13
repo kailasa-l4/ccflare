@@ -110,17 +110,20 @@ export class AnthropicProvider extends BaseProvider {
 		const newHeaders = new Headers(headers);
 
 		// Set authentication header
-		if (accessToken) {
-			newHeaders.set("Authorization", `Bearer ${accessToken}`);
-		} else if (apiKey) {
-			newHeaders.set("x-api-key", apiKey);
-		}
+                if (accessToken) {
+                        newHeaders.set("Authorization", `Bearer ${accessToken}`);
+                } else if (apiKey) {
+                        newHeaders.set("x-api-key", apiKey);
+                }
 
-		// Remove host header
-		newHeaders.delete("host");
+                // Remove host header
+                newHeaders.delete("host");
 
-		// Remove compression headers to avoid decompression issues
-		newHeaders.delete("accept-encoding");
+                // Strip internal authentication headers
+                newHeaders.delete("x-ccflare-api-key");
+
+                // Remove compression headers to avoid decompression issues
+                newHeaders.delete("accept-encoding");
 		newHeaders.delete("content-encoding");
 
 		return newHeaders;

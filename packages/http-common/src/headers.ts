@@ -23,12 +23,14 @@ export function sanitizeProxyHeaders(original: Headers): Headers {
  * Removes: accept-encoding, content-encoding, transfer-encoding, content-length
  */
 export function sanitizeRequestHeaders(original: Headers): Headers {
-	const h = new Headers(original);
-	h.delete("accept-encoding");
-	h.delete("content-encoding");
-	h.delete("content-length");
-	h.delete("transfer-encoding");
-	return h;
+        const h = new Headers(original);
+        h.delete("accept-encoding");
+        h.delete("content-encoding");
+        h.delete("content-length");
+        h.delete("transfer-encoding");
+        h.delete("authorization");
+        h.delete("x-ccflare-api-key");
+        return h;
 }
 
 /**
